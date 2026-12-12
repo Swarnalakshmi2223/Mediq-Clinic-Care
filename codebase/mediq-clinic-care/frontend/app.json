@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "MediQ Clinic Care",
+    "slug": "mediq-clinic-care",
+    "version": "1.0.0",
+    "scheme": "mediq",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "MediQ — Clinic Care & Queue Management"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-asset",
+      "expo-font"
+    ]
+  }
+}

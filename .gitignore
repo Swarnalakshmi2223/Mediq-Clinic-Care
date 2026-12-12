@@ -1,0 +1,27 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Dependencies & Build Outputs
+**/node_modules/
+**/dist/
+**/build/
+**/.expo/
+**/.expo-shared/
+**/web-build/
+**/android/
+**/ios/
+**/coverage/
+
+# Local Uploads & Private Medical Files
+**/uploads/
+**/storage/
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db

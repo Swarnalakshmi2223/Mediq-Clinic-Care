@@ -1,0 +1,39 @@
+# MediQ — Implementation Progress
+
+**Current Branch:** `feature/mediq-full-implementation`  
+**Codebase Root:** `codebase/mediq-clinic-care/` (`frontend/` + `backend/`)
+
+## Completed
+- [x] **Step 1: Full Project & Stitch Design Inspection**
+  - Inspected Git repository, local databases (PostgreSQL 18, MongoDB 8), `MediQ_Antigravity_Implementation_Prompt.md`, `mediq_design_system.md`, and all 27 Stitch HTML screen designs.
+- [x] **Phase 1: Project Scaffolding, Dual-DB Schema, Auth & RBAC (4 Roles)**
+  - Normalized PostgreSQL Prisma schema (`prisma/schema.prisma`) + MongoDB Mongoose models (`src/models/mongo/index.ts`).
+  - `/api/v1/auth` (register, password login, OTP login, password reset, refresh, `/me`), `/api/v1/users/me`, rate limiting, Pino structured logging, audit logging, and `/api/v1/health`.
+  - Stitch-aligned Expo Router design system (`tokens.ts`, `AppShell`, `Button`, `Card`, `StatusBadge`, `TextField`, `StateViews`) + Login, Registration, Forgot Password, and Profile Settings screens.
+- [x] **Phase 2: Workflow 1 — Doctor Search, Slot Availability, Atomic Booking & Queue Tokens**
+  - `/api/v1/departments`, `/api/v1/doctors`, `/api/v1/appointment-slots`, `/api/v1/appointments` (`POST`, `GET`, `/:id`, `/cancel`, `/reschedule`).
+  - Database-enforced `activeSlotKey` concurrency lock preventing double booking + atomic `QueueState`/`QueueToken` sequence (`A-001`, `A-002`, ...).
+  - Frontend Doctor Listing, Slot Booking, and Appointments screens.
+- [x] **Phase 3: Workflows 2 & 3 — Live Queue, Wait-Time Calculation, Doctor Availability/Emergency Delays & Socket.IO**
+  - `/api/v1/queue` (`check-in`, `no-show`, `call`, `complete`) and `/api/v1/doctor-availability` (`me`, `me/resume`, `delay-choice`).
+  - Preserves original `scheduledStart`, recalculates `estimatedStartAt`, deduplicates patient delay notifications, redacts other patients' data in queue responses, and broadcasts via server-authorized Socket.IO rooms.
+  - Frontend Patient Live Queue, Doctor Availability/Emergency Console, and Clinic Staff Monitoring screens.
+- [x] **Phase 4: Workflow 4 — Digital Prescriptions, Medicine Schedules & Dose Adherence**
+  - `/api/v1/prescriptions`, `/api/v1/medicine-schedules`, `/api/v1/medicine-logs`, and background reminder worker (`src/jobs/reminderWorker.ts`).
+  - Frontend Doctor Prescription Builder and Patient Prescriptions & Medicine Schedule screen.
+- [x] **Phase 5: Workflow 5 — Clinic Staff Lab Requests, Secure File Upload & AI Plain-Language Summary**
+  - `/api/v1/lab-requests` and `/api/v1/lab-reports` (private storage upload with MIME/extension/size checks, authenticated download stream, de-identified OpenAI/Gemini AI adapter with safe unavailable state and mandatory disclaimer).
+  - Frontend Clinic Staff Lab Upload Desk and Patient Lab Reports & AI Summary screen.
+- [x] **Phase 6: Workflow 6 — Follow-Ups, Notifications Inbox & Admin Operations**
+  - `/api/v1/follow-ups`, `/api/v1/notifications`, `/api/v1/staff/patients`, `/api/v1/admin/*`.
+  - Frontend Patient Follow-Ups, Notifications Inbox, Staff Patient Registration, and Admin Console.
+- [x] **Phase 7: Documentation & CI**
+  - `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DEPLOYMENT_AND_SCALING.md`, `docs/LEGACY_INTEGRATION.md`, `.github/workflows/ci.yml`, `docker-compose.yml`, `.env.example`, `README.md`.
+
+## Currently In Development
+- [ ] Running final backend + frontend verification gates and pushing milestone to GitHub.
+
+## Pending Manual Actions
+1. Create PostgreSQL `mediq` database and configure `.env` (`DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) to run `npx prisma migrate dev` and `npm run prisma:seed` locally.
+2. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key).
+3. Configure Git SSL backend (`git config --global http.sslBackend openssl`) if pushing over HTTPS hits Windows `schannel` root trust error.
