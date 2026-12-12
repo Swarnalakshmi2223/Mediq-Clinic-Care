@@ -43,6 +43,9 @@
   - Replaced rigid Stitch-derived layouts with a clean, custom-built Clinical SaaS layout architecture (`PageHeader`, symmetrical equal-height `ResponsiveGrid`, `SectionTabs`, `InfoBanner`, `fullHeight` cards, web-focus-cleaned `TextField` with left icons, and `size="sm"` inline action buttons).
   - Upgraded `AppShell` with a fixed 256px desktop sidebar, clean uncluttered top bar, and full mobile slide-over drawer so all routes remain accessible on mobile viewports.
   - Redesigned Login with a 2-column desktop split layout, streamlined Patient Overview/Doctors/Booking/Appointments/Queue/Meds/Labs/Follow-Ups/Alerts/Settings grids, added collapsible Break/Emergency controls to Doctor Console, and organized Clinic Staff and Admin consoles into clean tabbed operational views.
+- [x] **Live Chrome End-to-End Walkthrough & Verification**
+  - Executed live interactive Chrome walkthrough across all 4 portals (`Patient`, `Doctor`, `Clinic Staff`, `Admin`) at desktop (`1440x900`) and mobile (`390x844`) viewports, plus live API workflow verification against PostgreSQL 18 and MongoDB 8.
+  - Caught and fixed an infinite `useCallback` fetch loop on `app/(app)/patient/book/[doctorId].tsx` (memoized `dateChoices`) and title-cased the role portal label in `app/(app)/profile.tsx`. Re-verified booking (`A-003`), Appointments, Settings, and Logout confirmation flow with zero failed requests or console errors.
 
 ## Pending Manual Actions
 1. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key) if you want external AI lab summaries and Redis/Kafka enabled.

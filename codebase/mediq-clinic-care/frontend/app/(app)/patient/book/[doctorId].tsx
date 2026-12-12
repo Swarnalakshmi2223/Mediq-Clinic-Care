@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
@@ -47,8 +47,10 @@ export default function DoctorBookingScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const dateChoices = getUpcomingClinicDates(7);
-  const [date, setDate] = useState(dateChoices[0].dateStr);
+  const dateChoices = useMemo(() => getUpcomingClinicDates(7), []);
+  const todayDateStr = dateChoices[0].dateStr;
+  const tomorrowDateStr = dateChoices[1].dateStr;
+  const [date, setDate] = useState(todayDateStr);
   const [autoAdvanced, setAutoAdvanced] = useState(false);
   const [doctor, setDoctor] = useState<DoctorDetail | null>(null);
   const [slots, setSlots] = useState<SlotOption[]>([]);
@@ -77,11 +79,11 @@ export default function DoctorBookingScreen() {
 
       if (
         !autoAdvanced &&
-        date === dateChoices[0].dateStr &&
+        date === todayDateStr &&
         slotRes.slots.every((s) => !s.available)
       ) {
         setAutoAdvanced(true);
-        setDate(dateChoices[1].dateStr);
+        setDate(tomorrowDateStr);
         return;
       }
 
@@ -91,7 +93,7 @@ export default function DoctorBookingScreen() {
     } finally {
       setLoading(false);
     }
-  }, [doctorId, date, autoAdvanced, dateChoices]);
+  }, [doctorId, date, autoAdvanced, todayDateStr, tomorrowDateStr]);
 
   useEffect(() => {
     void loadDoctorAndSlots();

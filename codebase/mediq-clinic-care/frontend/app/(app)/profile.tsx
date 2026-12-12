@@ -71,9 +71,16 @@ export default function ProfileSettingsScreen() {
     }
   };
 
+  const portalLabels: Record<string, string> = {
+    PATIENT: 'Patient Portal',
+    DOCTOR: 'Doctor Portal',
+    CLINIC_STAFF: 'Clinic Staff',
+    ADMIN: 'Admin Console',
+  };
+
   return (
     <AppShell
-      portalLabel={`${user.role.replace('_', ' ')} Portal`}
+      portalLabel={portalLabels[user.role] ?? 'MediQ Portal'}
       userName={user.fullName}
       userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : user.email}
       navItems={navItems}
