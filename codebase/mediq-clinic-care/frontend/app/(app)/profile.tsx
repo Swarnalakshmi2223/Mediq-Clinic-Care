@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { AppShell, NavItem } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { SplitRow } from '@/design-system/components/Layout';
 import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
+import { PATIENT_NAV } from './patient/queue';
 
 export default function ProfileSettingsScreen() {
-  const { user, refreshUser, signOut } = useAuth();
-  const router = useRouter();
+  const { user, refreshUser } = useAuth();
 
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
@@ -34,10 +34,13 @@ export default function ProfileSettingsScreen() {
   if (!user) return null;
 
   const homeRoute = getHomeRouteForRole(user.role);
-  const navItems: NavItem[] = [
-    { label: 'Dashboard', href: homeRoute, icon: 'dashboard' },
-    { label: 'Profile', href: '/(app)/profile', icon: 'person' },
-  ];
+  const navItems: NavItem[] =
+    user.role === 'PATIENT'
+      ? PATIENT_NAV
+      : [
+          { label: 'Dashboard', href: homeRoute, icon: 'dashboard' },
+          { label: 'Profile', href: '/(app)/profile', icon: 'person' },
+        ];
 
   const handleSave = async () => {
     setSaving(true);
@@ -68,11 +71,6 @@ export default function ProfileSettingsScreen() {
     }
   };
 
-  const handleSignOut = async () => {
-    await signOut();
-    router.replace('/(auth)/login' as never);
-  };
-
   return (
     <AppShell
       portalLabel={`${user.role.replace('_', ' ')} Portal`}
@@ -80,9 +78,6 @@ export default function ProfileSettingsScreen() {
       userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : user.email}
       navItems={navItems}
       headerTitle="Profile & Accessibility Settings"
-      headerAction={
-        <Button label="Sign Out" variant="secondary" icon="logout" onPress={handleSignOut} />
-      }
     >
       <Card>
         <View style={styles.headerRow}>
@@ -90,6 +85,7 @@ export default function ProfileSettingsScreen() {
             <Text style={styles.heading}>{user.fullName}</Text>
             <Text style={styles.sub}>
               {user.email} • Role: {user.role.replace('_', ' ')}
+              {user.patientProfile?.mrn ? ` • MRN: ${user.patientProfile.mrn}` : ''}
             </Text>
           </View>
           <StatusBadge label="Account Active" tone="success" icon="verified-user" />
@@ -116,97 +112,108 @@ export default function ProfileSettingsScreen() {
             </Text>
           </View>
         ) : null}
-
-        <TextField label="Full Name" value={fullName} onChangeText={setFullName} />
-        <TextField label="Phone Number" value={phone} onChangeText={setPhone} />
       </Card>
 
-      <Card>
-        <Text style={styles.sectionTitle}>Display & Language</Text>
-        <View style={styles.optionGroup}>
-          <Text style={styles.label}>Preferred Language</Text>
-          <View style={styles.chipRow}>
-            {(['en', 'hi', 'ta'] as const).map((lang) => (
-              <Pressable
-                key={lang}
-                onPress={() => setPreferredLanguage(lang)}
-                style={[styles.chip, preferredLanguage === lang && styles.chipActive]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    preferredLanguage === lang && styles.chipTextActive,
-                  ]}
-                >
-                  {lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi' : 'Tamil'}
+      <SplitRow
+        leftWeight={6}
+        rightWeight={6}
+        left={
+          <Card>
+            <Text style={styles.sectionTitle}>Personal Details & Display</Text>
+            <TextField label="Full Name" value={fullName} onChangeText={setFullName} />
+            <TextField label="Phone Number" value={phone} onChangeText={setPhone} />
+
+            <View style={styles.optionGroup}>
+              <Text style={styles.label}>Preferred Language</Text>
+              <View style={styles.chipRow}>
+                {(['en', 'hi', 'ta'] as const).map((lang) => (
+                  <Pressable
+                    key={lang}
+                    onPress={() => setPreferredLanguage(lang)}
+                    style={[styles.chip, preferredLanguage === lang && styles.chipActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        preferredLanguage === lang && styles.chipTextActive,
+                      ]}
+                    >
+                      {lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi' : 'Tamil'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.optionGroup}>
+              <Text style={styles.label}>Text Size</Text>
+              <View style={styles.chipRow}>
+                {(['standard', 'large'] as const).map((sz) => (
+                  <Pressable
+                    key={sz}
+                    onPress={() => setTextSizePreference(sz)}
+                    style={[styles.chip, textSizePreference === sz && styles.chipActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        textSizePreference === sz && styles.chipTextActive,
+                      ]}
+                    >
+                      {sz === 'standard' ? 'Standard (16px)' : 'Elderly-Friendly Large'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </Card>
+        }
+        right={
+          <Card>
+            <Text style={styles.sectionTitle}>Reminders, Alerts & AI Consent</Text>
+
+            <View style={styles.switchRow}>
+              <View style={styles.flexOne}>
+                <Text style={styles.switchTitle}>Live Queue & Delay Notifications</Text>
+                <Text style={styles.sub}>
+                  Notify when your queue turn is near or doctor schedule changes.
                 </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+              </View>
+              <Switch value={notifyQueueUpdates} onValueChange={setNotifyQueueUpdates} />
+            </View>
 
-        <View style={styles.optionGroup}>
-          <Text style={styles.label}>Text Size</Text>
-          <View style={styles.chipRow}>
-            {(['standard', 'large'] as const).map((sz) => (
-              <Pressable
-                key={sz}
-                onPress={() => setTextSizePreference(sz)}
-                style={[styles.chip, textSizePreference === sz && styles.chipActive]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    textSizePreference === sz && styles.chipTextActive,
-                  ]}
-                >
-                  {sz === 'standard' ? 'Standard (16px)' : 'Elderly-Friendly Large'}
+            <View style={styles.switchRow}>
+              <View style={styles.flexOne}>
+                <Text style={styles.switchTitle}>Medicine Reminders</Text>
+                <Text style={styles.sub}>Scheduled dose reminders from active prescriptions.</Text>
+              </View>
+              <Switch value={notifyMedReminders} onValueChange={setNotifyMedReminders} />
+            </View>
+
+            <View style={styles.switchRow}>
+              <View style={styles.flexOne}>
+                <Text style={styles.switchTitle}>Lab Report Ready Alerts</Text>
+                <Text style={styles.sub}>
+                  Notify when Clinic Staff uploads a completed lab report.
                 </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Card>
+              </View>
+              <Switch value={notifyLabReports} onValueChange={setNotifyLabReports} />
+            </View>
 
-      <Card>
-        <Text style={styles.sectionTitle}>Reminders, Alerts & AI Consent</Text>
+            <View style={styles.switchRow}>
+              <View style={styles.flexOne}>
+                <Text style={styles.switchTitle}>AI Plain-Language Lab Summary Consent</Text>
+                <Text style={styles.sub}>
+                  Optional informational summary only; never replaces medical advice or diagnosis.
+                </Text>
+              </View>
+              <Switch value={aiExplanationConsent} onValueChange={setAiExplanationConsent} />
+            </View>
 
-        <View style={styles.switchRow}>
-          <View style={styles.flexOne}>
-            <Text style={styles.switchTitle}>Live Queue & Delay Notifications</Text>
-            <Text style={styles.sub}>Notify when your queue turn is near or doctor schedule changes.</Text>
-          </View>
-          <Switch value={notifyQueueUpdates} onValueChange={setNotifyQueueUpdates} />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.flexOne}>
-            <Text style={styles.switchTitle}>Medicine Reminders</Text>
-            <Text style={styles.sub}>Scheduled dose reminders from active prescriptions.</Text>
-          </View>
-          <Switch value={notifyMedReminders} onValueChange={setNotifyMedReminders} />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.flexOne}>
-            <Text style={styles.switchTitle}>Lab Report Ready Alerts</Text>
-            <Text style={styles.sub}>Notify when Clinic Staff uploads a completed lab report.</Text>
-          </View>
-          <Switch value={notifyLabReports} onValueChange={setNotifyLabReports} />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.flexOne}>
-            <Text style={styles.switchTitle}>AI Plain-Language Lab Summary Consent</Text>
-            <Text style={styles.sub}>
-              Optional informational summary only; never replaces medical advice or diagnosis.
-            </Text>
-          </View>
-          <Switch value={aiExplanationConsent} onValueChange={setAiExplanationConsent} />
-        </View>
-
-        <Button label="Save Preferences" onPress={handleSave} loading={saving} icon="save" />
-      </Card>
+            <Button label="Save Preferences" onPress={handleSave} loading={saving} icon="save" />
+          </Card>
+        }
+      />
     </AppShell>
   );
 }

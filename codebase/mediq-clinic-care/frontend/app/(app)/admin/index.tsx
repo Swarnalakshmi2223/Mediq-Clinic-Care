@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppShell, NavItem } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { SplitRow } from '@/design-system/components/Layout';
+import { ConfirmModal } from '@/design-system/components/ConfirmModal';
 import {
   ErrorState,
   LoadingState,
   PermissionDeniedView,
 } from '@/design-system/components/StateViews';
-import { colors, radii, spacing, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 
@@ -50,49 +52,73 @@ interface AdminUserRow {
 interface HealthStatus {
   status: string;
   dependencies: {
-    postgres: { status: string };
-    mongodb: { status: string };
+    postgres: { status: string; latencyMs?: number };
+    mongodb: { status: string; latencyMs?: number };
     redis: { status: string };
     kafka: { status: string };
     ai: { provider: string; configured: boolean };
   };
 }
 
+interface AuditLogEntry {
+  _id: string;
+  actorRole: string;
+  action: string;
+  summary: string;
+  createdAt: string;
+}
+
 export default function AdminDashboardScreen() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [showAddStaff, setShowAddStaff] = useState(false);
+  const [activeForm, setActiveForm] = useState<'none' | 'staff' | 'doctor'>('none');
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffCode, setStaffCode] = useState('');
   const [staffPassword, setStaffPassword] = useState('MediQDemo!2026');
 
+  const [docName, setDocName] = useState('');
+  const [docEmail, setDocEmail] = useState('');
+  const [docSpecialty, setDocSpecialty] = useState('Internal Medicine');
+  const [docLicense, setDocLicense] = useState('');
+  const [docRoom, setDocRoom] = useState('Floor 2, Room 210');
+  const [docDeptId, setDocDeptId] = useState('');
+  const [docPassword, setDocPassword] = useState('MediQDemo!2026');
+
+  const [toggleTarget, setToggleTarget] = useState<AdminUserRow | null>(null);
+
   const loadAdmin = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [ovRes, usrRes, hlthRes] = await Promise.all([
+      const [ovRes, usrRes, hlthRes, audRes] = await Promise.all([
         apiRequest<AdminOverview>('/admin/overview'),
         apiRequest<{ users: AdminUserRow[] }>('/admin/users'),
         apiRequest<HealthStatus>('/health'),
+        apiRequest<{ auditLogs: AuditLogEntry[] }>('/admin/audit-logs'),
       ]);
       setOverview(ovRes);
       setUsers(usrRes.users);
       setHealth(hlthRes);
+      setAuditLogs(audRes.auditLogs);
+      if (!docDeptId && ovRes.departments[0]) {
+        setDocDeptId(ovRes.departments[0].id);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to load admin console.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [docDeptId]);
 
   useEffect(() => {
     if (user?.role === 'ADMIN') void loadAdmin();
@@ -116,14 +142,16 @@ export default function AdminDashboardScreen() {
     { label: 'Profile', href: '/(app)/profile', icon: 'person' },
   ];
 
-  const handleToggleUser = async (userId: string, nextActive: boolean) => {
+  const handleToggleUser = async () => {
+    if (!toggleTarget) return;
     setError(null);
     try {
-      await apiRequest(`/admin/users/${userId}/status`, {
+      await apiRequest(`/admin/users/${toggleTarget.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ isActive: nextActive }),
+        body: JSON.stringify({ isActive: !toggleTarget.isActive }),
       });
-      setNotice(`Account status updated.`);
+      setNotice(`Account ${toggleTarget.email} updated.`);
+      setToggleTarget(null);
       await loadAdmin();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update user status.');
@@ -142,7 +170,7 @@ export default function AdminDashboardScreen() {
           password: staffPassword,
         }),
       });
-      setShowAddStaff(false);
+      setActiveForm('none');
       setStaffName('');
       setStaffEmail('');
       setStaffCode('');
@@ -150,6 +178,33 @@ export default function AdminDashboardScreen() {
       await loadAdmin();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create staff account.');
+    }
+  };
+
+  const handleCreateDoctor = async () => {
+    if (!docDeptId) return;
+    setError(null);
+    try {
+      await apiRequest('/admin/doctors', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: docName,
+          email: docEmail,
+          specialty: docSpecialty,
+          licenseNumber: docLicense,
+          roomNumber: docRoom,
+          departmentId: docDeptId,
+          password: docPassword,
+        }),
+      });
+      setActiveForm('none');
+      setDocName('');
+      setDocEmail('');
+      setDocLicense('');
+      setNotice('Doctor account and weekly schedules created.');
+      await loadAdmin();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not create doctor account.');
     }
   };
 
@@ -165,16 +220,11 @@ export default function AdminDashboardScreen() {
           <Button
             label="+ Add Clinic Staff"
             variant="secondary"
-            onPress={() => setShowAddStaff((s) => !s)}
+            onPress={() => setActiveForm((f) => (f === 'staff' ? 'none' : 'staff'))}
           />
           <Button
-            label="Sign Out"
-            variant="secondary"
-            icon="logout"
-            onPress={async () => {
-              await signOut();
-              router.replace('/(auth)/login' as never);
-            }}
+            label="+ Add Doctor"
+            onPress={() => setActiveForm((f) => (f === 'doctor' ? 'none' : 'doctor'))}
           />
         </View>
       }
@@ -183,7 +233,7 @@ export default function AdminDashboardScreen() {
           <Text style={[styles.footTitle, { color: colors.success }]}>
             System: {health?.status?.toUpperCase() ?? 'OK'}
           </Text>
-          <Text style={styles.footSub}>4 Roles • RBAC Enforced</Text>
+          <Text style={styles.footSub}>4 Roles • RBAC & Audit Enforced</Text>
         </View>
       }
     >
@@ -195,18 +245,43 @@ export default function AdminDashboardScreen() {
         </Card>
       ) : null}
 
-      {showAddStaff ? (
+      {activeForm === 'staff' ? (
         <Card>
           <Text style={styles.sectionTitle}>Add Clinic Staff Member</Text>
           <TextField label="Full Name" value={staffName} onChangeText={setStaffName} />
           <TextField label="Email" value={staffEmail} onChangeText={setStaffEmail} />
           <TextField label="Staff Code" value={staffCode} onChangeText={setStaffCode} />
-          <TextField
-            label="Temporary Password"
-            value={staffPassword}
-            onChangeText={setStaffPassword}
-          />
+          <TextField label="Temporary Password" value={staffPassword} onChangeText={setStaffPassword} />
           <Button label="Create Clinic Staff Account" onPress={() => void handleCreateStaff()} />
+        </Card>
+      ) : null}
+
+      {activeForm === 'doctor' ? (
+        <Card>
+          <Text style={styles.sectionTitle}>Add Doctor & Weekly Schedule</Text>
+          <TextField label="Full Name" value={docName} onChangeText={setDocName} placeholder="Dr. Kavya Rao, MD" />
+          <TextField label="Email" value={docEmail} onChangeText={setDocEmail} />
+          <TextField label="Specialty" value={docSpecialty} onChangeText={setDocSpecialty} />
+          <TextField label="License Number" value={docLicense} onChangeText={setDocLicense} placeholder="MED-KA-20500" />
+          <TextField label="Room Number" value={docRoom} onChangeText={setDocRoom} />
+          <Text style={styles.sub}>Department</Text>
+          <View style={styles.row}>
+            {overview?.departments.map((d) => (
+              <Pressable
+                key={d.id}
+                onPress={() => setDocDeptId(d.id)}
+                style={[styles.chip, docDeptId === d.id && styles.chipActive]}
+              >
+                <Text
+                  style={[styles.chipText, docDeptId === d.id && { color: colors.onPrimary }]}
+                >
+                  {d.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextField label="Temporary Password" value={docPassword} onChangeText={setDocPassword} />
+          <Button label="Create Doctor Account" onPress={() => void handleCreateDoctor()} />
         </Card>
       ) : null}
 
@@ -233,54 +308,103 @@ export default function AdminDashboardScreen() {
             </Card>
           </View>
 
-          <Card>
-            <Text style={styles.sectionTitle}>Department & Schedule Status</Text>
-            {overview.departments.map((d) => (
-              <View key={d.id} style={styles.listRow}>
-                <View>
-                  <Text style={styles.itemTitle}>{d.name}</Text>
-                  <Text style={styles.sub}>
-                    {d._count.doctors} doctors • {d._count.appointments} total appointments
-                  </Text>
-                </View>
-                <StatusBadge label="Active" tone="success" icon="check-circle" />
-              </View>
-            ))}
-          </Card>
+          <SplitRow
+            leftWeight={7}
+            rightWeight={5}
+            left={
+              <Card>
+                <Text style={styles.sectionTitle}>Department & Schedule Status</Text>
+                {overview.departments.map((d) => (
+                  <View key={d.id} style={styles.listRow}>
+                    <View>
+                      <Text style={styles.itemTitle}>{d.name}</Text>
+                      <Text style={styles.sub}>
+                        {d._count.doctors} doctors • {d._count.appointments} total appointments
+                      </Text>
+                    </View>
+                    <StatusBadge label="Active" tone="success" icon="check-circle" />
+                  </View>
+                ))}
+              </Card>
+            }
+            right={
+              health ? (
+                <Card>
+                  <Text style={styles.sectionTitle}>System Monitoring</Text>
+                  <View style={styles.listRow}>
+                    <Text style={styles.itemTitle}>PostgreSQL 18</Text>
+                    <StatusBadge
+                      label={health.dependencies.postgres.status.toUpperCase()}
+                      tone={health.dependencies.postgres.status === 'up' ? 'success' : 'error'}
+                      icon="storage"
+                    />
+                  </View>
+                  <View style={styles.listRow}>
+                    <Text style={styles.itemTitle}>MongoDB 8</Text>
+                    <StatusBadge
+                      label={health.dependencies.mongodb.status.toUpperCase()}
+                      tone={health.dependencies.mongodb.status === 'up' ? 'success' : 'error'}
+                      icon="dns"
+                    />
+                  </View>
+                  <View style={styles.listRow}>
+                    <Text style={styles.itemTitle}>Redis / Outbox / AI</Text>
+                    <Text style={styles.sub}>
+                      {health.dependencies.redis.status} • {health.dependencies.kafka.status} • AI:{' '}
+                      {health.dependencies.ai.configured
+                        ? health.dependencies.ai.provider
+                        : 'unavailable'}
+                    </Text>
+                  </View>
+                </Card>
+              ) : null
+            }
+          />
 
-          <Card>
-            <Text style={styles.sectionTitle}>Doctor Availability & Queue Overview</Text>
-            {overview.doctors.map((d) => (
-              <View key={d.id} style={styles.listRow}>
-                <View>
-                  <Text style={styles.itemTitle}>{d.user.fullName}</Text>
-                  <Text style={styles.sub}>
-                    {d.specialty} • {d._count.appointments} waiting today
-                  </Text>
-                </View>
-                <StatusBadge
-                  label={d.availabilityStatus.replace('_', ' ')}
-                  tone={d.availabilityStatus === 'AVAILABLE' ? 'success' : 'warning'}
-                  icon="schedule"
-                />
-              </View>
-            ))}
-          </Card>
+          <SplitRow
+            leftWeight={7}
+            rightWeight={5}
+            left={
+              <Card>
+                <Text style={styles.sectionTitle}>Doctor Availability & Queue Status</Text>
+                {overview.doctors.map((d) => (
+                  <View key={d.id} style={styles.listRow}>
+                    <View>
+                      <Text style={styles.itemTitle}>{d.user.fullName}</Text>
+                      <Text style={styles.sub}>
+                        {d.specialty} • {d._count.appointments} waiting today
+                      </Text>
+                    </View>
+                    <StatusBadge
+                      label={d.availabilityStatus.replace('_', ' ')}
+                      tone={d.availabilityStatus === 'AVAILABLE' ? 'success' : 'warning'}
+                      icon="schedule"
+                    />
+                  </View>
+                ))}
+              </Card>
+            }
+            right={
+              <Card>
+                <Text style={styles.sectionTitle}>Recent Audit Events ({auditLogs.length})</Text>
+                {auditLogs.length === 0 ? (
+                  <Text style={styles.sub}>No audit events recorded yet.</Text>
+                ) : (
+                  auditLogs.slice(0, 6).map((a) => (
+                    <View key={a._id} style={styles.listRow}>
+                      <View style={styles.flexOne}>
+                        <Text style={styles.itemTitle}>{a.action}</Text>
+                        <Text style={styles.sub}>
+                          {a.actorRole} • {a.summary}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </Card>
+            }
+          />
         </>
-      ) : null}
-
-      {health ? (
-        <Card>
-          <Text style={styles.sectionTitle}>System Monitoring</Text>
-          <Text style={styles.sub}>
-            PostgreSQL: {health.dependencies.postgres.status} • MongoDB:{' '}
-            {health.dependencies.mongodb.status} • Redis: {health.dependencies.redis.status} •
-            Kafka/Outbox: {health.dependencies.kafka.status} • AI:{' '}
-            {health.dependencies.ai.configured
-              ? health.dependencies.ai.provider
-              : 'not configured'}
-          </Text>
-        </Card>
       ) : null}
 
       <Card>
@@ -289,18 +413,28 @@ export default function AdminDashboardScreen() {
           <View key={u.id} style={styles.listRow}>
             <View style={styles.flexOne}>
               <Text style={styles.itemTitle}>
-                {u.fullName} ({u.role})
+                {u.fullName} ({u.role.replace('_', ' ')})
               </Text>
               <Text style={styles.sub}>{u.email}</Text>
             </View>
             <Button
               label={u.isActive ? 'Deactivate' : 'Activate'}
               variant="secondary"
-              onPress={() => void handleToggleUser(u.id, !u.isActive)}
+              onPress={() => setToggleTarget(u)}
             />
           </View>
         ))}
       </Card>
+
+      <ConfirmModal
+        visible={Boolean(toggleTarget)}
+        title={toggleTarget?.isActive ? 'Deactivate Account?' : 'Activate Account?'}
+        message={`Do you want to ${toggleTarget?.isActive ? 'deactivate' : 'activate'} ${toggleTarget?.email ?? ''}?`}
+        confirmLabel={toggleTarget?.isActive ? 'Deactivate' : 'Activate'}
+        tone={toggleTarget?.isActive ? 'danger' : 'primary'}
+        onCancel={() => setToggleTarget(null)}
+        onConfirm={() => void handleToggleUser()}
+      />
     </AppShell>
   );
 }
@@ -315,6 +449,17 @@ const styles = StyleSheet.create({
   notice: { ...typography.labelMd, color: colors.primary },
   footTitle: { ...typography.labelMd, color: colors.textPrimary },
   footSub: { ...typography.bodySm, color: colors.textSecondary },
+  chip: {
+    minHeight: TOUCH_TARGET_MIN,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+  },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { ...typography.labelMd, color: colors.textPrimary },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   kpiCard: { flex: 1, minWidth: 150 },
   kpiVal: { ...typography.headlineLg, color: colors.textPrimary },

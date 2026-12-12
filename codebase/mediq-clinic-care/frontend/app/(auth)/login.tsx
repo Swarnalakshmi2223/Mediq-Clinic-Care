@@ -228,6 +228,20 @@ export default function LoginScreen() {
               loading={submitting}
               fullWidth
             />
+
+            <Pressable
+              onPress={() => {
+                setIdentifier(selectedRoleMeta.sampleEmail);
+                setPassword('MediQDemo!2026');
+                setAuthMethod('password');
+                setErrorMsg(null);
+              }}
+              style={styles.demoFillBtn}
+            >
+              <Text style={styles.demoFillText}>
+                Use Demo {selectedRoleMeta.label} Credentials
+              </Text>
+            </Pressable>
           </View>
 
           <Text style={styles.footerText}>
@@ -408,5 +422,15 @@ const styles = StyleSheet.create({
     ...typography.bodySm,
     color: colors.textSecondary,
     textAlign: 'center',
+  },
+  demoFillBtn: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: spacing.sm,
+  },
+  demoFillText: {
+    ...typography.labelSm,
+    color: colors.textSecondary,
+    textDecorationLine: 'underline',
   },
 });

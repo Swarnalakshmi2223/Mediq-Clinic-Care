@@ -4,12 +4,12 @@ import { useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
-import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
+import { getUpcomingClinicDates } from '@/lib/dateUtils';
 import { PATIENT_NAV } from './queue';
 
 interface FollowUpRec {
@@ -51,6 +51,8 @@ export default function PatientFollowUpsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dateChoices = getUpcomingClinicDates(7);
+
   const loadFollowUps = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -71,7 +73,7 @@ export default function PatientFollowUpsScreen() {
   if (!user) return null;
 
   const openBookingFor = async (rec: FollowUpRec, dateStr?: string) => {
-    const targetDate = dateStr || rec.earliestDate.slice(0, 10);
+    const targetDate = dateStr || dateChoices[1].dateStr;
     setActiveRecId(rec.id);
     setBookingDate(targetDate);
     setSelectedSlotIso('');
@@ -126,7 +128,7 @@ export default function PatientFollowUpsScreen() {
           title="No follow-ups recommended yet"
           description="When your doctor recommends a follow-up visit after a consultation, you can book it directly here."
           actionLabel="View Appointments"
-          onAction={() => router.push('/(app)/patient/appointments' as never)}
+          onAction={() => router.replace('/(app)/patient/appointments' as never)}
         />
       ) : null}
 
@@ -165,32 +167,49 @@ export default function PatientFollowUpsScreen() {
 
             {activeRecId === rec.id ? (
               <View style={styles.pickerBox}>
-                <TextField
-                  label="Date (YYYY-MM-DD)"
-                  value={bookingDate}
-                  onChangeText={(d) => {
-                    setBookingDate(d);
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
-                      void openBookingFor(rec, d);
-                    }
-                  }}
-                />
                 <View style={styles.slotGrid}>
-                  {slots.map((s) => {
-                    const selected = selectedSlotIso === s.startTimeIso;
-                    return (
-                      <Pressable
-                        key={s.startTimeIso}
-                        onPress={() => setSelectedSlotIso(s.startTimeIso)}
-                        style={[styles.slotChip, selected && styles.slotSelected]}
+                  {dateChoices.slice(0, 6).map((dc) => (
+                    <Pressable
+                      key={dc.dateStr}
+                      onPress={() => void openBookingFor(rec, dc.dateStr)}
+                      style={[
+                        styles.slotChip,
+                        bookingDate === dc.dateStr && styles.slotSelected,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.slotText,
+                          bookingDate === dc.dateStr && { color: colors.onPrimary },
+                        ]}
                       >
-                        <Text style={[styles.slotText, selected && { color: colors.onPrimary }]}>
-                          {s.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                        {dc.shortLabel}
+                      </Text>
+                    </Pressable>
+                  ))}
                 </View>
+
+                <View style={styles.slotGrid}>
+                  {slots.length === 0 ? (
+                    <Text style={styles.sub}>No open slots on {bookingDate}.</Text>
+                  ) : (
+                    slots.map((s) => {
+                      const selected = selectedSlotIso === s.startTimeIso;
+                      return (
+                        <Pressable
+                          key={s.startTimeIso}
+                          onPress={() => setSelectedSlotIso(s.startTimeIso)}
+                          style={[styles.slotChip, selected && styles.slotSelected]}
+                        >
+                          <Text style={[styles.slotText, selected && { color: colors.onPrimary }]}>
+                            {s.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </View>
+
                 <Button
                   label="Confirm Follow-Up Booking"
                   disabled={!selectedSlotIso}

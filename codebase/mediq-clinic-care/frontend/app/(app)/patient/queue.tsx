@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { AppShell, NavItem } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
@@ -14,6 +15,7 @@ import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { useMediQSocket } from '@/lib/useMediQSocket';
+import { formatClinicTime } from '@/lib/dateUtils';
 
 interface ActiveAppointment {
   id: string;
@@ -49,6 +51,7 @@ interface QueueSnapshot {
 export const PATIENT_NAV: NavItem[] = [
   { label: 'Home', href: '/(app)/patient', icon: 'home' },
   { label: 'Doctors', href: '/(app)/patient/doctors', icon: 'search' },
+  { label: 'Appointments', href: '/(app)/patient/appointments', icon: 'calendar-month' },
   { label: 'Queue', href: '/(app)/patient/queue', icon: 'groups' },
   { label: 'Prescriptions', href: '/(app)/patient/prescriptions', icon: 'medication' },
   { label: 'Lab Reports', href: '/(app)/patient/labs', icon: 'biotech' },
@@ -59,6 +62,7 @@ export const PATIENT_NAV: NavItem[] = [
 
 export default function PatientLiveQueueScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [activeAppt, setActiveAppt] = useState<ActiveAppointment | null>(null);
   const [snapshot, setSnapshot] = useState<QueueSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,6 +110,12 @@ export default function PatientLiveQueueScreen() {
   if (!user) return null;
 
   const myEntry = snapshot?.items.find((i) => i.appointmentId === activeAppt?.id);
+  const progressPct =
+    activeAppt?.status === 'IN_CONSULTATION'
+      ? 100
+      : myEntry
+        ? Math.max(15, Math.min(95, 100 - myEntry.patientsAhead * 18))
+        : 20;
 
   return (
     <AppShell
@@ -114,7 +124,9 @@ export default function PatientLiveQueueScreen() {
       userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
       headerTitle="Live Queue Tracker"
-      headerAction={<Button label="Refresh" variant="secondary" icon="refresh" onPress={loadQueue} />}
+      headerAction={
+        <Button label="Refresh" variant="secondary" icon="refresh" onPress={loadQueue} />
+      }
     >
       {!connected ? <OfflineBanner onRetry={retryConnection} /> : null}
       {loading ? <LoadingState message="Syncing live clinic queue..." /> : null}
@@ -124,7 +136,9 @@ export default function PatientLiveQueueScreen() {
         <EmptyState
           icon="groups"
           title="No active queue today"
-          description="Book or check in to an appointment to track your live Queue Token."
+          description="Book an appointment to receive your Queue Token and live wait estimate."
+          actionLabel="Find a Doctor"
+          onAction={() => router.replace('/(app)/patient/doctors' as never)}
         />
       ) : null}
 
@@ -147,17 +161,9 @@ export default function PatientLiveQueueScreen() {
                 {snapshot.availabilityStatus === 'ON_BREAK' ? 'on a scheduled break' : 'unavailable'}.
               </Text>
               <Text style={styles.body}>
-                Confirmed Slot:{' '}
-                {new Date(activeAppt.scheduledStart).toLocaleTimeString([], {
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })}{' '}
-                • Revised Estimate:{' '}
+                Confirmed Slot: {formatClinicTime(activeAppt.scheduledStart)} • Revised Estimate:{' '}
                 {activeAppt.estimatedStartAt
-                  ? new Date(activeAppt.estimatedStartAt).toLocaleTimeString([], {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })
+                  ? formatClinicTime(activeAppt.estimatedStartAt)
                   : 'Time being updated'}
               </Text>
             </Card>
@@ -167,7 +173,9 @@ export default function PatientLiveQueueScreen() {
             <View style={styles.rowBetween}>
               <View>
                 <Text style={styles.kicker}>LIVE QUEUE TRACKER</Text>
-                <Text style={styles.title}>Your Consultation Turn</Text>
+                <Text style={styles.title}>
+                  {snapshot.doctorName} • {snapshot.roomNumber}
+                </Text>
               </View>
               <StatusBadge
                 label={activeAppt.status.replace('_', ' ')}
@@ -194,7 +202,19 @@ export default function PatientLiveQueueScreen() {
               <View style={styles.metricBox}>
                 <Text style={styles.metricLabel}>Est. Wait Time</Text>
                 <Text style={styles.metricValue}>~{myEntry?.estimatedWaitMinutes ?? 0} min</Text>
-                <Text style={styles.metricSub}>{snapshot.roomNumber}</Text>
+                <Text style={styles.metricSub}>
+                  Slot: {formatClinicTime(activeAppt.scheduledStart)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.metricSub}>Queue progress</Text>
+                <Text style={styles.metricSub}>{progressPct}%</Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
               </View>
             </View>
 
@@ -232,5 +252,16 @@ const styles = StyleSheet.create({
   tokenLarge: { ...typography.monoLg, color: colors.primary },
   metricValue: { ...typography.headlineLg, color: colors.textPrimary },
   metricSub: { ...typography.bodySm, color: colors.textSecondary },
+  progressTrack: {
+    height: 10,
+    borderRadius: radii.full,
+    backgroundColor: colors.surfaceContainer,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radii.full,
+    backgroundColor: colors.primary,
+  },
   disclaimer: { ...typography.bodySm, color: colors.textSecondary },
 });

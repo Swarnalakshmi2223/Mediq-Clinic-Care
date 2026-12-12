@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AppShell, NavItem } from '@/design-system/components/AppShell';
+import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/design-system/components
 import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
+import { PATIENT_NAV } from './queue';
 
 interface Department {
   id: string;
@@ -29,16 +30,11 @@ interface DoctorItem {
   departments: Array<{ department: Department }>;
 }
 
-const PATIENT_NAV: NavItem[] = [
-  { label: 'Home', href: '/(app)/patient', icon: 'home' },
-  { label: 'Find Doctor', href: '/(app)/patient/doctors', icon: 'search' },
-  { label: 'Appointments', href: '/(app)/patient/appointments', icon: 'calendar-month' },
-  { label: 'Profile', href: '/(app)/profile', icon: 'person' },
-];
-
 export default function DoctorListingScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 900;
 
   const [query, setQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('');
@@ -94,6 +90,14 @@ export default function DoctorListingScreen() {
       userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
       headerTitle="Find a Doctor"
+      headerAction={
+        <Button
+          label="My Appointments"
+          variant="secondary"
+          icon="calendar-month"
+          onPress={() => router.push('/(app)/patient/appointments' as never)}
+        />
+      }
     >
       <Card>
         <TextField
@@ -145,30 +149,34 @@ export default function DoctorListingScreen() {
         />
       ) : null}
 
-      {!loading && !error
-        ? doctors.map((doc) => (
-            <Card key={doc.id}>
-              <View style={styles.docHeader}>
-                <View style={styles.flexOne}>
-                  <Text style={styles.docName}>{doc.user.fullName}</Text>
-                  <Text style={styles.docSpec}>
-                    {doc.specialty} {doc.qualification ? `• ${doc.qualification}` : ''}
-                  </Text>
-                  <Text style={styles.docMeta}>
-                    {doc.roomNumber} • {doc.slotDurationMinutes} min slot • ₹{doc.consultationFee}
-                  </Text>
+      {!loading && !error ? (
+        <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
+          {doctors.map((doc) => (
+            <View key={doc.id} style={isDesktop ? styles.gridCell : undefined}>
+              <Card>
+                <View style={styles.docHeader}>
+                  <View style={styles.flexOne}>
+                    <Text style={styles.docName}>{doc.user.fullName}</Text>
+                    <Text style={styles.docSpec}>
+                      {doc.specialty} {doc.qualification ? `• ${doc.qualification}` : ''}
+                    </Text>
+                    <Text style={styles.docMeta}>
+                      {doc.roomNumber} • {doc.slotDurationMinutes} min slot • ₹{doc.consultationFee}
+                    </Text>
+                  </View>
+                  {badgeForStatus(doc.availabilityStatus)}
                 </View>
-                {badgeForStatus(doc.availabilityStatus)}
-              </View>
 
-              <Button
-                label="View Slots & Book Appointment"
-                icon="calendar-month"
-                onPress={() => router.push(`/(app)/patient/book/${doc.id}` as never)}
-              />
-            </Card>
-          ))
-        : null}
+                <Button
+                  label="View Slots & Book Appointment"
+                  icon="calendar-month"
+                  onPress={() => router.push(`/(app)/patient/book/${doc.id}` as never)}
+                />
+              </Card>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </AppShell>
   );
 }
@@ -187,6 +195,15 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { ...typography.labelMd, color: colors.textPrimary },
   chipTextActive: { color: colors.onPrimary },
+  grid: { gap: spacing.md },
+  gridDesktop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.lg,
+  },
+  gridCell: {
+    width: '48.5%',
+  },
   docHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

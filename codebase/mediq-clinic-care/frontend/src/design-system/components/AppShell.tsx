@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
@@ -11,6 +11,10 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '../tokens';
+import { ConfirmModal } from './ConfirmModal';
+import { Button } from './Button';
+import { useAuth } from '@/features/auth/AuthContext';
+import { normalizeExpoPath } from '@/lib/dateUtils';
 
 export interface NavItem {
   label: string;
@@ -27,6 +31,7 @@ interface AppShellProps {
   headerTitle: string;
   headerAction?: React.ReactNode;
   sidebarFooter?: React.ReactNode;
+  showSignOut?: boolean;
   children: React.ReactNode;
 }
 
@@ -38,12 +43,34 @@ export function AppShell({
   headerTitle,
   headerAction,
   sidebarFooter,
+  showSignOut = true,
   children,
 }: AppShellProps) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
   const router = useRouter();
   const pathname = usePathname();
+  const { signOut } = useAuth();
+
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const navigateTopLevel = (href: string) => {
+    const target = normalizeExpoPath(href);
+    if (pathname === target) return;
+    router.replace(href as never);
+  };
+
+  const handleConfirmLogout = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+      setLogoutModalOpen(false);
+      router.replace('/(auth)/login' as never);
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.root}>
@@ -52,7 +79,10 @@ export function AppShell({
           <View style={styles.sidebarOuter}>
             <View style={styles.sidebarInner}>
               <View style={styles.sidebarTop}>
-                <View style={styles.brandRow}>
+                <Pressable
+                  onPress={() => navigateTopLevel(navItems[0]?.href ?? '/')}
+                  style={styles.brandRow}
+                >
                   <View style={styles.brandMark}>
                     <MaterialIcons name="medical-services" size={20} color={colors.onPrimary} />
                   </View>
@@ -60,16 +90,20 @@ export function AppShell({
                     <Text style={styles.brandTitle}>MediQ</Text>
                     <Text style={styles.brandSub}>{portalLabel}</Text>
                   </View>
-                </View>
+                </Pressable>
 
                 <View style={styles.navList}>
                   {navItems.map((item) => {
-                    const active = pathname === item.href;
+                    const active = pathname === normalizeExpoPath(item.href);
                     return (
                       <Pressable
                         key={item.href}
-                        onPress={() => router.push(item.href as never)}
-                        style={[styles.navItem, active && styles.navItemActive]}
+                        onPress={() => navigateTopLevel(item.href)}
+                        style={({ pressed }) => [
+                          styles.navItem,
+                          active && styles.navItemActive,
+                          !active && pressed && styles.navItemHover,
+                        ]}
                         accessibilityRole="link"
                       >
                         <View style={styles.navItemLeft}>
@@ -100,9 +134,19 @@ export function AppShell({
                 </View>
               </View>
 
-              {sidebarFooter ? (
-                <View style={styles.sidebarFooter}>{sidebarFooter}</View>
-              ) : null}
+              <View style={styles.sidebarBottom}>
+                {sidebarFooter ? (
+                  <View style={styles.sidebarFooter}>{sidebarFooter}</View>
+                ) : null}
+                {showSignOut ? (
+                  <Button
+                    label="Sign Out"
+                    variant="secondary"
+                    icon="logout"
+                    onPress={() => setLogoutModalOpen(true)}
+                  />
+                ) : null}
+              </View>
             </View>
           </View>
         ) : null}
@@ -122,7 +166,20 @@ export function AppShell({
 
             <View style={styles.topBarRight}>
               {headerAction}
-              <View style={styles.userPill}>
+              {!isDesktop && showSignOut ? (
+                <Pressable
+                  onPress={() => setLogoutModalOpen(true)}
+                  accessibilityLabel="Sign Out"
+                  style={styles.iconActionBtn}
+                >
+                  <MaterialIcons name="logout" size={20} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => navigateTopLevel('/(app)/profile')}
+                style={styles.userPill}
+                accessibilityLabel="Open Profile & Settings"
+              >
                 <View style={styles.avatarCircle}>
                   <Text style={styles.avatarInitial}>
                     {userName.trim().charAt(0).toUpperCase() || 'M'}
@@ -134,7 +191,7 @@ export function AppShell({
                     {userMeta ? <Text style={styles.userMeta}>{userMeta}</Text> : null}
                   </View>
                 ) : null}
-              </View>
+              </Pressable>
             </View>
           </View>
 
@@ -151,11 +208,11 @@ export function AppShell({
           {!isDesktop ? (
             <View style={styles.bottomNav}>
               {navItems.slice(0, 5).map((item) => {
-                const active = pathname === item.href;
+                const active = pathname === normalizeExpoPath(item.href);
                 return (
                   <Pressable
                     key={item.href}
-                    onPress={() => router.push(item.href as never)}
+                    onPress={() => navigateTopLevel(item.href)}
                     style={styles.bottomNavItem}
                     accessibilityRole="tab"
                   >
@@ -180,6 +237,18 @@ export function AppShell({
           ) : null}
         </View>
       </View>
+
+      <ConfirmModal
+        visible={logoutModalOpen}
+        title="Sign out of MediQ?"
+        message="Do you want to log out of your current clinic session? Click Cancel to stay on this page."
+        confirmLabel="Log Out"
+        cancelLabel="Cancel"
+        tone="danger"
+        loading={signingOut}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={() => void handleConfirmLogout()}
+      />
     </SafeAreaView>
   );
 }
@@ -212,11 +281,15 @@ const styles = StyleSheet.create({
   sidebarTop: {
     gap: spacing.lg,
   },
+  sidebarBottom: {
+    gap: spacing.sm,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   brandMark: {
     width: 38,
@@ -252,6 +325,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  navItemHover: {
+    backgroundColor: colors.surfaceLow,
   },
   navItemActive: {
     backgroundColor: colors.primary,
@@ -322,12 +398,25 @@ const styles = StyleSheet.create({
   topBarRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
+  },
+  iconActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    backgroundColor: colors.surfaceLow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   userPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
   avatarCircle: {
     width: 34,

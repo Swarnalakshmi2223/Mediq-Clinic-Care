@@ -3,11 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
+import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { SplitRow } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
+import { getClinicTodayDate } from '@/lib/dateUtils';
 import { PATIENT_NAV } from './queue';
 
 interface ScheduleItem {
@@ -16,7 +19,7 @@ interface ScheduleItem {
   dosage: string;
   scheduledTimeLocal: string;
   instructions?: string | null;
-  todayLog?: { status: 'TAKEN' | 'MISSED' | 'SKIPPED'; recordedAt: string } | null;
+  todayLog?: { status: 'TAKEN' | 'MISSED' | 'SKIPPED'; note?: string; recordedAt: string } | null;
 }
 
 interface PrescriptionRecord {
@@ -32,6 +35,7 @@ interface PrescriptionRecord {
     route: string;
     frequencyPerDay: number;
     durationDays: number;
+    remainingStockDays?: number | null;
     instructions?: string | null;
   }>;
 }
@@ -41,11 +45,12 @@ export default function PatientPrescriptionsScreen() {
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
   const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
   const [disclaimer, setDisclaimer] = useState('');
+  const [doseNote, setDoseNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getClinicTodayDate();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -82,8 +87,10 @@ export default function PatientPrescriptionsScreen() {
           medicineScheduleId: scheduleId,
           scheduledForDate: today,
           status,
+          note: doseNote.trim() || undefined,
         }),
       });
+      setDoseNote('');
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not record dose.');
@@ -104,80 +111,102 @@ export default function PatientPrescriptionsScreen() {
       {error ? <ErrorState description={error} onRetry={loadData} /> : null}
 
       {!loading && !error ? (
-        <>
-          <Card>
-            <Text style={styles.sectionTitle}>Today&apos;s Medicine Reminders ({today})</Text>
-            {disclaimer ? <Text style={styles.sub}>{disclaimer}</Text> : null}
+        <SplitRow
+          leftWeight={6}
+          rightWeight={6}
+          left={
+            <Card>
+              <Text style={styles.sectionTitle}>Today&apos;s Medicine Reminders ({today})</Text>
+              {disclaimer ? <Text style={styles.sub}>{disclaimer}</Text> : null}
 
-            {schedules.length === 0 ? (
-              <EmptyState
-                icon="medication"
-                title="No medicines today"
-                description="You have no active scheduled doses for today."
-              />
-            ) : (
-              <View style={styles.listGap}>
-                {schedules.map((s) => (
-                  <View key={s.id} style={styles.medRow}>
-                    <View style={styles.flexOne}>
-                      <Text style={styles.medName}>
-                        {s.medicineName} ({s.dosage})
-                      </Text>
-                      <Text style={styles.sub}>
-                        Due at {s.scheduledTimeLocal} {s.instructions ? `• ${s.instructions}` : ''}
-                      </Text>
-                    </View>
-                    {s.todayLog ? (
-                      <StatusBadge
-                        label={s.todayLog.status}
-                        tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
-                        icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
-                      />
-                    ) : (
-                      <View style={styles.actions}>
-                        <Button
-                          label="Mark as Taken"
-                          loading={busyId === s.id}
-                          onPress={() => logDose(s.id, 'TAKEN')}
-                        />
-                        <Button
-                          label="Skip"
-                          variant="secondary"
-                          onPress={() => logDose(s.id, 'SKIPPED')}
-                        />
+              {schedules.length > 0 ? (
+                <TextField
+                  label="Optional Dose Note"
+                  placeholder="e.g., Taken after breakfast"
+                  value={doseNote}
+                  onChangeText={setDoseNote}
+                />
+              ) : null}
+
+              {schedules.length === 0 ? (
+                <EmptyState
+                  icon="medication"
+                  title="No medicines today"
+                  description="You have no active scheduled doses for today."
+                />
+              ) : (
+                <View style={styles.listGap}>
+                  {schedules.map((s) => (
+                    <View key={s.id} style={styles.medRow}>
+                      <View style={styles.flexOne}>
+                        <Text style={styles.medName}>
+                          {s.medicineName} ({s.dosage})
+                        </Text>
+                        <Text style={styles.sub}>
+                          Due at {s.scheduledTimeLocal}{' '}
+                          {s.instructions ? `• ${s.instructions}` : ''}
+                        </Text>
                       </View>
-                    )}
-                  </View>
-                ))}
-              </View>
-            )}
-          </Card>
-
-          <Card>
-            <Text style={styles.sectionTitle}>Digital Prescriptions</Text>
-            {prescriptions.length === 0 ? (
-              <Text style={styles.sub}>Prescriptions issued after consultations appear here.</Text>
-            ) : (
-              prescriptions.map((rx) => (
-                <View key={rx.id} style={styles.rxCard}>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.medName}>
-                      {rx.code} • {rx.doctor.user.fullName}
-                    </Text>
-                    <StatusBadge label="Finalized" tone="info" icon="verified" />
-                  </View>
-                  {rx.instructions ? <Text style={styles.sub}>{rx.instructions}</Text> : null}
-                  {rx.items.map((item) => (
-                    <Text key={item.id} style={styles.itemLine}>
-                      • {item.medicineName} {item.dosage} ({item.route}) — {item.frequencyPerDay}x/day for{' '}
-                      {item.durationDays} days
-                    </Text>
+                      {s.todayLog ? (
+                        <StatusBadge
+                          label={s.todayLog.status}
+                          tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
+                          icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
+                        />
+                      ) : (
+                        <View style={styles.actions}>
+                          <Button
+                            label="Taken"
+                            loading={busyId === s.id}
+                            onPress={() => logDose(s.id, 'TAKEN')}
+                          />
+                          <Button
+                            label="Missed"
+                            variant="secondary"
+                            onPress={() => logDose(s.id, 'MISSED')}
+                          />
+                          <Button
+                            label="Skip"
+                            variant="tertiary"
+                            onPress={() => logDose(s.id, 'SKIPPED')}
+                          />
+                        </View>
+                      )}
+                    </View>
                   ))}
                 </View>
-              ))
-            )}
-          </Card>
-        </>
+              )}
+            </Card>
+          }
+          right={
+            <Card>
+              <Text style={styles.sectionTitle}>Digital Prescriptions ({prescriptions.length})</Text>
+              {prescriptions.length === 0 ? (
+                <Text style={styles.sub}>
+                  Prescriptions issued after consultations appear here.
+                </Text>
+              ) : (
+                prescriptions.map((rx) => (
+                  <View key={rx.id} style={styles.rxCard}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.medName}>
+                        {rx.code} • {rx.doctor.user.fullName}
+                      </Text>
+                      <StatusBadge label="Finalized" tone="info" icon="verified" />
+                    </View>
+                    {rx.instructions ? <Text style={styles.sub}>{rx.instructions}</Text> : null}
+                    {rx.items.map((item) => (
+                      <Text key={item.id} style={styles.itemLine}>
+                        • {item.medicineName} {item.dosage} ({item.route}) —{' '}
+                        {item.frequencyPerDay}x/day for {item.durationDays} days
+                      </Text>
+                    ))}
+                  </View>
+                ))
+              )}
+            </Card>
+          }
+        />
       ) : null}
     </AppShell>
   );
@@ -193,18 +222,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceLow,
     borderWidth: 1,
     borderColor: colors.border,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     gap: spacing.sm,
   },
-  flexOne: { flex: 1, minWidth: 200 },
+  flexOne: { flex: 1 },
   medName: { ...typography.titleMd, color: colors.textPrimary },
-  actions: { flexDirection: 'row', gap: spacing.xs },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   rxCard: {
     padding: spacing.md,
     borderRadius: radii.md,
+    backgroundColor: colors.surfaceLow,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.xs,
