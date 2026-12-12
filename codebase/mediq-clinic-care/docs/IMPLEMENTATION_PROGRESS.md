@@ -1,7 +1,8 @@
 # MediQ — Implementation Progress
 
-**Current Branch:** `feature/mediq-full-implementation`  
+**Current Branch:** `main`  
 **Codebase Root:** `codebase/mediq-clinic-care/` (`frontend/` + `backend/`)
+**Branch Migration:** Fast-forward merged `feature/mediq-full-implementation` (`8885902`) into `main` so all work lives on `main`.
 
 ## Completed
 - [x] **Step 1: Full Project & Stitch Design Inspection**
