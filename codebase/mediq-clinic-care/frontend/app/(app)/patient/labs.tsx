@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
@@ -7,7 +7,7 @@ import { StatusBadge } from '@/design-system/components/StatusBadge';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
-import { API_BASE_URL, apiRequest, ApiError } from '@/lib/api';
+import { API_BASE_URL, apiRequest, ApiError, getStoredToken } from '@/lib/api';
 import { PATIENT_NAV } from './queue';
 
 interface LabRequestItem {
@@ -93,6 +93,33 @@ export default function PatientLabsScreen() {
     }
   };
 
+  const downloadReport = async (labRequestId: string, fileName: string) => {
+    setError(null);
+    try {
+      const token = await getStoredToken();
+      const res = await fetch(`${API_BASE_URL}/lab-reports/${labRequestId}/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body?.error?.message || 'Unable to download report.');
+      }
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName || 'lab-report';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to download report.');
+    }
+  };
+
   return (
     <AppShell
       portalLabel="Patient Portal"
@@ -162,8 +189,9 @@ export default function PatientLabsScreen() {
                   variant="secondary"
                   icon="download"
                   onPress={() =>
-                    void Linking.openURL(
-                      `${API_BASE_URL}/lab-reports/${selectedDetail.labRequest.id}/download`
+                    void downloadReport(
+                      selectedDetail.labRequest.id,
+                      selectedDetail.report?.originalName ?? 'lab-report'
                     )
                   }
                 />

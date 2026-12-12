@@ -35,8 +35,8 @@ docker compose up -d postgres mongodb redis
 ```bash
 cd backend
 npm install
-npx prisma generate
-npx prisma migrate dev --name init
+npm run prisma:generate
+npm run prisma:migrate -- --name init
 npm run prisma:seed
 npm run dev
 ```

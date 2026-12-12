@@ -30,6 +30,9 @@
 - [x] **Phase 7: Documentation, Repo Layout & CI**
   - `codebase/mediq-clinic-care/docs/` (`ARCHITECTURE.md`, `API.md`, `DEPLOYMENT_AND_SCALING.md`, `LEGACY_INTEGRATION.md`, `IMPLEMENTATION_PROGRESS.md`), `codebase/mediq-clinic-care/.gitignore`, `.github/workflows/ci.yml`, `docker-compose.yml`, `.env.example`, `README.md`.
   - Removed local reference files (prompt markdown, Stitch HTML exports, hackathon PDF, problem statement image) from Git tracking.
+- [x] **Environment, Prisma CLI & Cross-Platform Fixes**
+  - Added `backend/scripts/run-prisma.cjs` and updated `prisma/seed.ts` + `frontend/metro.config.js` so both Prisma CLI and Expo load `codebase/mediq-clinic-care/.env` cleanly.
+  - Replaced web-only `<aside>` in `AppShell.tsx` with React Native `<View>` for native Android/iOS compatibility, added `frontend/expo-env.d.ts`, aligned Expo SDK 52 package versions, and upgraded `multer` to `^2.0.1`.
 
 ## Currently In Development
 - [ ] Running final backend + frontend verification gates and pushing milestone to GitHub.

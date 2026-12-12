@@ -49,7 +49,7 @@ export function AppShell({
     <SafeAreaView style={styles.root}>
       <View style={[styles.container, isDesktop && styles.containerDesktop]}>
         {isDesktop ? (
-          <aside style={webSidebarStyle as unknown as React.CSSProperties}>
+          <View style={styles.sidebarOuter}>
             <View style={styles.sidebarInner}>
               <View style={styles.sidebarTop}>
                 <View style={styles.brandRow}>
@@ -104,7 +104,7 @@ export function AppShell({
                 <View style={styles.sidebarFooter}>{sidebarFooter}</View>
               ) : null}
             </View>
-          </aside>
+          </View>
         ) : null}
 
         <View style={styles.workspace}>
@@ -184,15 +184,13 @@ export function AppShell({
   );
 }
 
-const webSidebarStyle = {
-  width: 240,
-  backgroundColor: colors.surfaceLowest,
-  borderRight: `1px solid ${colors.border}`,
-  display: 'flex',
-  flexDirection: 'column',
-};
-
 const styles = StyleSheet.create({
+  sidebarOuter: {
+    width: 240,
+    backgroundColor: colors.surfaceLowest,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.surface,
