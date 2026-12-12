@@ -6,6 +6,8 @@ Cross-platform Clinic Queue, Appointment, Digital Prescription, Lab Report, and 
 
 - `backend/` — Node.js + Express + TypeScript REST BFF (`/api/v1`) + Socket.IO + Prisma (PostgreSQL) + Mongoose (MongoDB)
 - `frontend/` — Expo + React Native + Expo Router + React Native Web (Web, Android, iOS)
+- `docs/` — Architecture, API, Implementation Progress, Deployment & Scaling, and Legacy Integration docs
+- `.gitignore` — Ignores `.env`, `node_modules/`, build outputs, and private storage
 - `docker-compose.yml` — Optional local containers for PostgreSQL 18, MongoDB 8, Redis 7, and Redpanda (Kafka)
 - `.env.example` — Environment template (copy to `.env` locally; never commit `.env`)
 

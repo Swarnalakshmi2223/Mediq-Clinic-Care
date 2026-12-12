@@ -113,19 +113,20 @@ MediQ uses PostgreSQL and MongoDB without duplicating authoritative state indepe
 
 ```text
 Mediq-Clinic-Care/
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── IMPLEMENTATION_PROGRESS.md
-│   ├── API.md                         [PLANNED]
-│   ├── DEPLOYMENT_AND_SCALING.md      [PLANNED]
-│   └── LEGACY_INTEGRATION.md          [PLANNED]
-├── stitch_mediqueue_clinic_management_system/   (Visual reference)
+├── .github/workflows/ci.yml
 └── codebase/
     └── mediq-clinic-care/
-        ├── README.md                  [PLANNED]
-        ├── docker-compose.yml         [PLANNED]
-        ├── .env.example               [PLANNED]
-        ├── backend/                   [PLANNED]
+        ├── .gitignore
+        ├── .env.example
+        ├── README.md
+        ├── docker-compose.yml
+        ├── docs/
+        │   ├── API.md
+        │   ├── ARCHITECTURE.md
+        │   ├── DEPLOYMENT_AND_SCALING.md
+        │   ├── IMPLEMENTATION_PROGRESS.md
+        │   └── LEGACY_INTEGRATION.md
+        ├── backend/
         │   ├── prisma/
         │   └── src/
         │       ├── config/
@@ -134,7 +135,7 @@ Mediq-Clinic-Care/
         │       ├── services/
         │       ├── jobs/
         │       └── tests/
-        └── frontend/                  [PLANNED]
+        └── frontend/
             ├── app/                   (Expo Router role & shared routes)
             └── src/
                 ├── design-system/

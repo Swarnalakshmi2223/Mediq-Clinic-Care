@@ -27,8 +27,9 @@
 - [x] **Phase 6: Workflow 6 — Follow-Ups, Notifications Inbox & Admin Operations**
   - `/api/v1/follow-ups`, `/api/v1/notifications`, `/api/v1/staff/patients`, `/api/v1/admin/*`.
   - Frontend Patient Follow-Ups, Notifications Inbox, Staff Patient Registration, and Admin Console.
-- [x] **Phase 7: Documentation & CI**
-  - `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DEPLOYMENT_AND_SCALING.md`, `docs/LEGACY_INTEGRATION.md`, `.github/workflows/ci.yml`, `docker-compose.yml`, `.env.example`, `README.md`.
+- [x] **Phase 7: Documentation, Repo Layout & CI**
+  - `codebase/mediq-clinic-care/docs/` (`ARCHITECTURE.md`, `API.md`, `DEPLOYMENT_AND_SCALING.md`, `LEGACY_INTEGRATION.md`, `IMPLEMENTATION_PROGRESS.md`), `codebase/mediq-clinic-care/.gitignore`, `.github/workflows/ci.yml`, `docker-compose.yml`, `.env.example`, `README.md`.
+  - Removed local reference files (prompt markdown, Stitch HTML exports, hackathon PDF, problem statement image) from Git tracking.
 
 ## Currently In Development
 - [ ] Running final backend + frontend verification gates and pushing milestone to GitHub.
