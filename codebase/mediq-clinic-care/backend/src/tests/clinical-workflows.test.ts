@@ -336,12 +336,24 @@ describe('Workflows 4, 5, 6: Prescriptions, Lab Reports & AI, Follow-Ups', () =>
     expect(forbidden.status).toBe(403);
 
     // Patient 1 requests AI summary when no API key is configured -> safe UNAVAILABLE + mandatory disclaimer (never fabricated!)
-    const aiRes = await request(app)
-      .post(`/api/v1/lab-reports/${labId}/ai-summary`)
-      .set('Authorization', `Bearer ${pat1Token}`);
-    expect(aiRes.status).toBe(200);
-    expect(aiRes.body.aiSummary.status).toBe('UNAVAILABLE');
-    expect(aiRes.body.aiSummary.disclaimer).toContain('not a medical diagnosis');
+    const prevProvider = env.AI_PROVIDER;
+    const prevOpenAiKey = env.OPENAI_API_KEY;
+    const prevGeminiKey = env.GEMINI_API_KEY;
+    env.AI_PROVIDER = 'none';
+    env.OPENAI_API_KEY = '';
+    env.GEMINI_API_KEY = '';
+    try {
+      const aiRes = await request(app)
+        .post(`/api/v1/lab-reports/${labId}/ai-summary`)
+        .set('Authorization', `Bearer ${pat1Token}`);
+      expect(aiRes.status).toBe(200);
+      expect(aiRes.body.aiSummary.status).toBe('UNAVAILABLE');
+      expect(aiRes.body.aiSummary.disclaimer).toContain('not a medical diagnosis');
+    } finally {
+      env.AI_PROVIDER = prevProvider;
+      env.OPENAI_API_KEY = prevOpenAiKey;
+      env.GEMINI_API_KEY = prevGeminiKey;
+    }
   });
 
   it('recommends follow-up, allows booking once, and blocks duplicate follow-up booking', async () => {
