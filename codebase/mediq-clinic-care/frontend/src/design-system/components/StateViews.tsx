@@ -9,8 +9,13 @@ export function LoadingState({ message = 'Syncing clinic data...' }: { message?:
   return (
     <Card>
       <View style={styles.skeletonGroup}>
-        <View style={[styles.skeletonLine, { width: '65%', height: 20 }]} />
-        <View style={[styles.skeletonLine, { width: '35%', height: 34, backgroundColor: colors.surfaceLow }]} />
+        <View style={[styles.skeletonLine, { width: '58%', height: 18 }]} />
+        <View
+          style={[
+            styles.skeletonLine,
+            { width: '32%', height: 32, backgroundColor: colors.primarySoft },
+          ]}
+        />
         <View style={[styles.skeletonLine, { width: '100%', height: 10 }]} />
       </View>
       <Text style={styles.subtitle}>{message}</Text>
@@ -33,11 +38,13 @@ export function EmptyState({
 }) {
   return (
     <Card style={styles.centered}>
-      <MaterialIcons name={icon} size={36} color={colors.primary} />
+      <View style={styles.iconCircle}>
+        <MaterialIcons name={icon} size={28} color={colors.primary} />
+      </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={[styles.subtitle, styles.textCenter]}>{description}</Text>
       {actionLabel && onAction ? (
-        <Button label={actionLabel} onPress={onAction} variant="primary" />
+        <Button label={actionLabel} onPress={onAction} variant="primary" size="sm" />
       ) : null}
     </Card>
   );
@@ -53,34 +60,40 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <Card style={styles.errorCard}>
+    <Card style={styles.errorCard} padding="md">
       <View style={styles.row}>
-        <MaterialIcons name="error-outline" size={24} color={colors.error} />
+        <MaterialIcons name="error-outline" size={22} color={colors.error} />
         <View style={styles.flexOne}>
           <Text style={[styles.title, { color: colors.onErrorContainer }]}>{title}</Text>
-          <Text style={[styles.subtitle, { color: colors.onErrorContainer }]}>{description}</Text>
+          <Text style={[styles.subtitle, { color: colors.onErrorContainer }]}>
+            {description}
+          </Text>
         </View>
+        {onRetry ? (
+          <Button label="Retry" onPress={onRetry} variant="secondary" size="sm" />
+        ) : null}
       </View>
-      {onRetry ? <Button label="Try Again" onPress={onRetry} variant="secondary" /> : null}
     </Card>
   );
 }
 
 export function OfflineBanner({ onRetry }: { onRetry?: () => void }) {
   return (
-    <Card variant="warning">
+    <Card variant="warning" padding="md">
       <View style={styles.row}>
-        <MaterialIcons name="wifi-off" size={24} color={colors.onWarningContainer} />
+        <MaterialIcons name="wifi-off" size={22} color={colors.onWarningContainer} />
         <View style={styles.flexOne}>
           <Text style={[styles.title, { color: colors.onWarningContainer }]}>
-            Connection lost, reconnecting...
+            Connection lost — reconnecting live sync
           </Text>
           <Text style={[styles.subtitle, { color: colors.onWarningContainer }]}>
-            Live queue updates will resume automatically. Medicine reminders stay active.
+            Queue updates will resume automatically. Medicine schedules stay available.
           </Text>
         </View>
+        {onRetry ? (
+          <Button label="Retry" onPress={onRetry} variant="secondary" size="sm" />
+        ) : null}
       </View>
-      {onRetry ? <Button label="Retry Connection" onPress={onRetry} variant="secondary" /> : null}
     </Card>
   );
 }
@@ -99,7 +112,7 @@ export function PermissionDeniedView({
         <View style={styles.flexOne}>
           <Text style={styles.title}>Permission required</Text>
           <Text style={styles.subtitle}>
-            This MediQ console is restricted to {requiredRole} accounts.
+            This MediQ workspace is restricted to {requiredRole} accounts.
           </Text>
         </View>
       </View>
@@ -113,34 +126,48 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   skeletonLine: {
-    backgroundColor: colors.surfaceContainer,
+    backgroundColor: colors.surfaceHover,
     borderRadius: radii.sm,
   },
   centered: {
     alignItems: 'center',
+    paddingVertical: spacing.xl,
+  },
+  iconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.full,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     ...typography.headlineSm,
     color: colors.textPrimary,
   },
   subtitle: {
-    ...typography.bodyMd,
+    ...typography.bodySm,
     color: colors.textSecondary,
+    maxWidth: 480,
   },
   textCenter: {
     textAlign: 'center',
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.md,
   },
   flexOne: {
     flex: 1,
-    gap: 4,
+    minWidth: 200,
+    gap: 2,
   },
   errorCard: {
     backgroundColor: colors.errorContainer,
-    borderColor: colors.error,
+    borderColor: colors.errorBorder,
   },
 });

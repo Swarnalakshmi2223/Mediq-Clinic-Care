@@ -1,7 +1,7 @@
-import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '../tokens';
+import { colors, radii, shadows, spacing, typography } from '../tokens';
 import { Button } from './Button';
 
 interface ConfirmModalProps {
@@ -27,6 +27,15 @@ export function ConfirmModal({
   onCancel,
   onConfirm,
 }: ConfirmModalProps) {
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible, loading, onCancel]);
+
   return (
     <Modal
       visible={visible}
@@ -34,7 +43,7 @@ export function ConfirmModal({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <Pressable style={styles.backdrop} onPress={onCancel}>
+      <Pressable style={styles.backdrop} onPress={loading ? undefined : onCancel}>
         <Pressable style={styles.dialog} onPress={(e) => e.stopPropagation()}>
           <View style={styles.header}>
             <View
@@ -43,6 +52,8 @@ export function ConfirmModal({
                 {
                   backgroundColor:
                     tone === 'danger' ? colors.errorContainer : colors.infoContainer,
+                  borderColor:
+                    tone === 'danger' ? colors.errorBorder : colors.infoBorder,
                 },
               ]}
             >
@@ -62,14 +73,18 @@ export function ConfirmModal({
             <Button
               label={cancelLabel}
               variant="secondary"
+              size="sm"
               onPress={onCancel}
               disabled={loading}
+              style={styles.actionBtn}
             />
             <Button
               label={confirmLabel}
               variant={tone === 'danger' ? 'danger' : 'primary'}
+              size="sm"
               onPress={onConfirm}
               loading={loading}
+              style={styles.actionBtn}
             />
           </View>
         </Pressable>
@@ -81,7 +96,7 @@ export function ConfirmModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,
@@ -94,11 +109,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: '#001945',
-    shadowOpacity: 0.16,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
+    ...shadows.elevated,
     gap: spacing.lg,
   },
   header: {
@@ -110,6 +121,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: radii.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -122,12 +134,15 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   message: {
-    ...typography.bodyMd,
+    ...typography.bodySm,
     color: colors.textSecondary,
   },
   actions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: spacing.sm,
+  },
+  actionBtn: {
+    minWidth: 96,
   },
 });

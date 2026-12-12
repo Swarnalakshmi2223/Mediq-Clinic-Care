@@ -1,30 +1,66 @@
 import React, { useState } from 'react';
 import {
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, useRouter } from 'expo-router';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, shadows, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError, UserRole } from '@/lib/api';
 
-const ROLES: Array<{ key: UserRole; label: string; sampleEmail: string }> = [
-  { key: 'PATIENT', label: 'Patient', sampleEmail: 'ananya.sharma@mediq.demo' },
-  { key: 'DOCTOR', label: 'Doctor', sampleEmail: 'priya.nair@mediq.demo' },
-  { key: 'CLINIC_STAFF', label: 'Clinic Staff', sampleEmail: 'staff@mediq.demo' },
-  { key: 'ADMIN', label: 'Admin', sampleEmail: 'admin@mediq.demo' },
+const ROLES: Array<{
+  key: UserRole;
+  label: string;
+  sampleEmail: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+}> = [
+  { key: 'PATIENT', label: 'Patient', sampleEmail: 'ananya.sharma@mediq.demo', icon: 'person' },
+  { key: 'DOCTOR', label: 'Doctor', sampleEmail: 'priya.nair@mediq.demo', icon: 'stethoscope' as keyof typeof MaterialIcons.glyphMap },
+  { key: 'CLINIC_STAFF', label: 'Clinic Staff', sampleEmail: 'staff@mediq.demo', icon: 'support-agent' },
+  { key: 'ADMIN', label: 'Admin', sampleEmail: 'admin@mediq.demo', icon: 'admin-panel-settings' },
+];
+
+const HIGHLIGHTS: Array<{
+  icon: keyof typeof MaterialIcons.glyphMap;
+  title: string;
+  desc: string;
+}> = [
+  {
+    icon: 'confirmation-number',
+    title: 'Instant Queue Tokens',
+    desc: 'Automatic token generation and live wait estimates synced across desks.',
+  },
+  {
+    icon: 'schedule',
+    title: 'Doctor Availability & Delay Alerts',
+    desc: 'Break and emergency updates recalculate slots without losing confirmed spots.',
+  },
+  {
+    icon: 'medication',
+    title: 'Prescriptions & Reminders',
+    desc: 'Finalized digital prescriptions generate structured daily dose schedules.',
+  },
+  {
+    icon: 'biotech',
+    title: 'Lab Tracking & Plain Summaries',
+    desc: 'Upload, track, download, and explain lab reports in clear language.',
+  },
 ];
 
 export default function LoginScreen() {
   const { signIn, signInWithOtp } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 960;
 
   const [selectedRole, setSelectedRole] = useState<UserRole>('PATIENT');
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
@@ -88,168 +124,239 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.card}>
-          {/* Brand Header (matches role_based_login_desktop) */}
-          <View style={styles.brandBlock}>
-            <View style={styles.brandIcon}>
-              <MaterialIcons name="medical-services" size={26} color={colors.onPrimary} />
-            </View>
-            <Text style={styles.title}>Welcome to MediQ</Text>
-            <Text style={styles.subtitle}>Smart Clinic Queue, Prescriptions & Lab Portal</Text>
-          </View>
+        <View style={[styles.shell, isWide && styles.shellWide]}>
+          {isWide ? (
+            <View style={styles.heroPanel}>
+              <View style={styles.heroTop}>
+                <View style={styles.heroBadge}>
+                  <MaterialIcons name="medical-services" size={20} color={colors.onPrimary} />
+                  <Text style={styles.heroBadgeText}>MediQ Clinic Platform</Text>
+                </View>
+                <Text style={styles.heroTitle}>
+                  Calm, Transparent Care From Check-In to Follow-Up.
+                </Text>
+                <Text style={styles.heroSubtitle}>
+                  One connected clinical workspace for patients, doctors, front-desk staff, and clinic administrators.
+                </Text>
+              </View>
 
-          {/* 4-Role Switcher */}
-          <View style={styles.sectionGap}>
-            <Text style={styles.sectionLabel}>Select Your Role</Text>
-            <View style={styles.roleGrid}>
-              {ROLES.map((role) => {
-                const active = role.key === selectedRole;
-                return (
-                  <Pressable
-                    key={role.key}
-                    onPress={() => {
-                      setSelectedRole(role.key);
-                      setErrorMsg(null);
-                    }}
-                    style={[styles.roleTab, active && styles.roleTabActive]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.roleTabText, active && styles.roleTabTextActive]}>
-                      {role.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Password / Phone OTP Toggle */}
-          <View style={styles.methodGrid}>
-            <Pressable
-              onPress={() => setAuthMethod('password')}
-              style={[styles.methodTab, authMethod === 'password' && styles.methodTabActive]}
-            >
-              <Text
-                style={[
-                  styles.methodText,
-                  authMethod === 'password' && styles.methodTextActive,
-                ]}
-              >
-                Password
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setAuthMethod('otp')}
-              style={[styles.methodTab, authMethod === 'otp' && styles.methodTabActive]}
-            >
-              <Text
-                style={[styles.methodText, authMethod === 'otp' && styles.methodTextActive]}
-              >
-                Phone / Email OTP
-              </Text>
-            </Pressable>
-          </View>
-
-          {errorMsg ? (
-            <View style={styles.errorBanner}>
-              <MaterialIcons name="error-outline" size={18} color={colors.onErrorContainer} />
-              <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              <View style={styles.highlightList}>
+                {HIGHLIGHTS.map((item) => (
+                  <View key={item.title} style={styles.highlightRow}>
+                    <View style={styles.highlightIcon}>
+                      <MaterialIcons name={item.icon} size={18} color="#93C5FD" />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.highlightTitle}>{item.title}</Text>
+                      <Text style={styles.highlightDesc}>{item.desc}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             </View>
           ) : null}
 
-          {otpNotice ? (
-            <View style={styles.infoBanner}>
-              <MaterialIcons name="info-outline" size={18} color={colors.onInfoContainer} />
-              <Text style={styles.infoBannerText}>{otpNotice}</Text>
+          <View style={styles.card}>
+            <View style={styles.brandBlock}>
+              {!isWide ? (
+                <View style={styles.brandIcon}>
+                  <MaterialIcons name="medical-services" size={24} color={colors.onPrimary} />
+                </View>
+              ) : null}
+              <Text style={styles.title}>Sign In to MediQ</Text>
+              <Text style={styles.subtitle}>
+                Choose your portal role and authenticate with password or OTP.
+              </Text>
             </View>
-          ) : null}
 
-          <View style={styles.formGap}>
-            <TextField
-              label="Email or Phone Number"
-              placeholder={selectedRoleMeta.sampleEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={identifier}
-              onChangeText={setIdentifier}
-            />
-
-            {authMethod === 'password' ? (
-              <View style={styles.sectionGap}>
-                <TextField
-                  label="Password"
-                  placeholder="Enter your password"
-                  secureTextEntry={!showPassword}
-                  value={password}
-                  onChangeText={setPassword}
-                  rightElement={
+            {/* 2x2 Balanced Role Selector */}
+            <View style={styles.sectionGap}>
+              <Text style={styles.sectionLabel}>Portal Role</Text>
+              <View style={styles.roleGrid}>
+                {ROLES.map((role) => {
+                  const active = role.key === selectedRole;
+                  return (
                     <Pressable
-                      onPress={() => setShowPassword((prev) => !prev)}
-                      accessibilityLabel="Toggle password visibility"
-                      style={styles.iconBtn}
+                      key={role.key}
+                      onPress={() => {
+                        setSelectedRole(role.key);
+                        setErrorMsg(null);
+                      }}
+                      style={[
+                        styles.roleTab,
+                        active && styles.roleTabActive,
+                        Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                      ]}
+                      accessibilityRole="button"
                     >
                       <MaterialIcons
-                        name={showPassword ? 'visibility-off' : 'visibility'}
-                        size={22}
-                        color={colors.textSecondary}
+                        name={role.icon === ('stethoscope' as never) ? 'medical-services' : role.icon}
+                        size={16}
+                        color={active ? colors.onPrimary : colors.textSecondary}
                       />
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.roleTabText, active && styles.roleTabTextActive]}
+                      >
+                        {role.label}
+                      </Text>
                     </Pressable>
-                  }
-                />
-                <View style={styles.forgotRow}>
-                  <Link href="/(auth)/forgot-password" asChild>
-                    <Pressable>
-                      <Text style={styles.linkText}>Forgot password?</Text>
-                    </Pressable>
-                  </Link>
-                </View>
+                  );
+                })}
               </View>
-            ) : (
-              <View style={styles.otpRow}>
-                <View style={styles.flexOne}>
+            </View>
+
+            {/* Password / OTP Segmented Switcher */}
+            <View style={styles.methodGrid}>
+              <Pressable
+                onPress={() => setAuthMethod('password')}
+                style={[
+                  styles.methodTab,
+                  authMethod === 'password' && styles.methodTabActive,
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.methodText,
+                    authMethod === 'password' && styles.methodTextActive,
+                  ]}
+                >
+                  Password
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setAuthMethod('otp')}
+                style={[
+                  styles.methodTab,
+                  authMethod === 'otp' && styles.methodTabActive,
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.methodText,
+                    authMethod === 'otp' && styles.methodTextActive,
+                  ]}
+                >
+                  Phone / Email OTP
+                </Text>
+              </Pressable>
+            </View>
+
+            {errorMsg ? (
+              <View style={styles.errorBanner}>
+                <MaterialIcons name="error-outline" size={18} color={colors.onErrorContainer} />
+                <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            {otpNotice ? (
+              <View style={styles.infoBanner}>
+                <MaterialIcons name="info-outline" size={18} color={colors.onInfoContainer} />
+                <Text style={styles.infoBannerText}>{otpNotice}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.formGap}>
+              <TextField
+                label="Email or Phone Number"
+                leftIcon="mail-outline"
+                placeholder={selectedRoleMeta.sampleEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={identifier}
+                onChangeText={setIdentifier}
+              />
+
+              {authMethod === 'password' ? (
+                <View style={styles.sectionGap}>
                   <TextField
-                    label="6-Digit One-Time Code"
-                    placeholder="123456"
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    value={otpCode}
-                    onChangeText={setOtpCode}
+                    label="Password"
+                    leftIcon="lock-outline"
+                    placeholder="Enter your password"
+                    secureTextEntry={!showPassword}
+                    value={password}
+                    onChangeText={setPassword}
+                    rightElement={
+                      <Pressable
+                        onPress={() => setShowPassword((prev) => !prev)}
+                        accessibilityLabel="Toggle password visibility"
+                        style={styles.iconBtn}
+                      >
+                        <MaterialIcons
+                          name={showPassword ? 'visibility-off' : 'visibility'}
+                          size={20}
+                          color={colors.textSecondary}
+                        />
+                      </Pressable>
+                    }
+                  />
+                  <View style={styles.forgotRow}>
+                    <Link href="/(auth)/forgot-password" asChild>
+                      <Pressable>
+                        <Text style={styles.linkText}>Forgot password?</Text>
+                      </Pressable>
+                    </Link>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.otpRow}>
+                  <View style={styles.flexOne}>
+                    <TextField
+                      label="6-Digit One-Time Code"
+                      leftIcon="pin"
+                      placeholder="123456"
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      value={otpCode}
+                      onChangeText={setOtpCode}
+                    />
+                  </View>
+                  <Button
+                    label="Send OTP"
+                    variant="secondary"
+                    onPress={handleRequestOtp}
                   />
                 </View>
-                <View style={styles.sendOtpBtnWrap}>
-                  <Button label="Send OTP" variant="secondary" onPress={handleRequestOtp} />
-                </View>
-              </View>
-            )}
+              )}
 
-            <Button
-              label={`Sign In as ${selectedRoleMeta.label}`}
-              onPress={handleSubmit}
-              loading={submitting}
-              fullWidth
-            />
+              <Button
+                label={`Sign In as ${selectedRoleMeta.label}`}
+                onPress={handleSubmit}
+                loading={submitting}
+                fullWidth
+              />
 
-            <Pressable
-              onPress={() => {
-                setIdentifier(selectedRoleMeta.sampleEmail);
-                setPassword('MediQDemo!2026');
-                setAuthMethod('password');
-                setErrorMsg(null);
-              }}
-              style={styles.demoFillBtn}
-            >
-              <Text style={styles.demoFillText}>
-                Use Demo {selectedRoleMeta.label} Credentials
+              <Pressable
+                onPress={() => {
+                  setIdentifier(selectedRoleMeta.sampleEmail);
+                  setPassword('MediQDemo!2026');
+                  setAuthMethod('password');
+                  setErrorMsg(null);
+                }}
+                style={({ pressed }) => [
+                  styles.demoFillBtn,
+                  pressed && { opacity: 0.8 },
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                ]}
+              >
+                <MaterialIcons name="auto-fix-high" size={16} color={colors.primary} />
+                <Text style={styles.demoFillText}>
+                  Fill Demo {selectedRoleMeta.label} Account ({selectedRoleMeta.sampleEmail})
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.footerDivider}>
+              <Text style={styles.footerText}>
+                New patient at MediQ?{' '}
+                <Link href="/(auth)/register" style={styles.linkText}>
+                  Create a patient account
+                </Link>
               </Text>
-            </Pressable>
+            </View>
           </View>
-
-          <Text style={styles.footerText}>
-            New patient at MediQ?{' '}
-            <Link href="/(auth)/register" style={styles.linkText}>
-              Create an account
-            </Link>
-          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -267,23 +374,89 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: spacing.lg,
   },
-  card: {
+  shell: {
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 480,
+  },
+  shellWide: {
+    maxWidth: 1020,
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceLowest,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    ...shadows.elevated,
+  },
+  heroPanel: {
+    flex: 1.05,
+    backgroundColor: colors.brandInk,
+    padding: spacing.xl + 8,
+    justifyContent: 'space-between',
+    gap: spacing.xl,
+  },
+  heroTop: {
+    gap: spacing.md,
+  },
+  heroBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.brandInkSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+  },
+  heroBadgeText: {
+    ...typography.labelSm,
+    color: '#E2E8F0',
+  },
+  heroTitle: {
+    ...typography.displayLgMobile,
+    color: colors.onPrimary,
+  },
+  heroSubtitle: {
+    ...typography.bodyMd,
+    color: '#CBD5E1',
+  },
+  highlightList: {
+    gap: spacing.md,
+  },
+  highlightRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm + 4,
+  },
+  highlightIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.default,
+    backgroundColor: colors.brandInkSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  highlightTitle: {
+    ...typography.labelMd,
+    color: colors.onPrimary,
+  },
+  highlightDesc: {
+    ...typography.bodySm,
+    color: '#94A3B8',
+  },
+  card: {
+    flex: 1,
     backgroundColor: colors.surfaceLowest,
     borderRadius: radii.xl,
     padding: spacing.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: '#001945',
-    shadowOpacity: 0.08,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    gap: spacing.lg,
+    gap: spacing.md + 4,
   },
   brandBlock: {
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 6,
   },
   brandIcon: {
     width: 48,
@@ -292,7 +465,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    marginBottom: 4,
   },
   title: {
     ...typography.headlineLg,
@@ -300,7 +473,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtitle: {
-    ...typography.bodyMd,
+    ...typography.bodySm,
     color: colors.textSecondary,
     textAlign: 'center',
   },
@@ -308,55 +481,60 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sectionLabel: {
-    ...typography.labelMd,
+    ...typography.labelSm,
     color: colors.textSecondary,
   },
   roleGrid: {
     flexDirection: 'row',
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radii.md,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   roleTab: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: radii.sm,
+    width: '48.8%',
+    minHeight: 42,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    gap: 6,
+    paddingHorizontal: 8,
   },
   roleTabActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   roleTabText: {
-    ...typography.labelSm,
+    ...typography.labelMd,
     color: colors.textSecondary,
-    textAlign: 'center',
   },
   roleTabTextActive: {
     color: colors.onPrimary,
   },
   methodGrid: {
     flexDirection: 'row',
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radii.md,
+    backgroundColor: colors.surfaceHover,
+    borderRadius: radii.default,
     padding: 4,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 6,
+    gap: 4,
   },
   methodTab: {
     flex: 1,
-    minHeight: TOUCH_TARGET_MIN,
-    borderRadius: radii.default,
+    minHeight: 40,
+    borderRadius: radii.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   methodTabActive: {
     backgroundColor: colors.surfaceLowest,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
   },
   methodText: {
     ...typography.labelMd,
@@ -369,8 +547,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   iconBtn: {
-    minWidth: 40,
-    minHeight: 40,
+    minWidth: 36,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -384,17 +562,17 @@ const styles = StyleSheet.create({
   },
   flexOne: {
     flex: 1,
-  },
-  sendOtpBtnWrap: {
-    paddingBottom: 2,
+    minWidth: 0,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.errorContainer,
-    padding: spacing.sm + 4,
-    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+    padding: 12,
+    borderRadius: radii.default,
   },
   errorBannerText: {
     ...typography.bodySm,
@@ -406,8 +584,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.infoContainer,
-    padding: spacing.sm + 4,
-    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    padding: 12,
+    borderRadius: radii.default,
   },
   infoBannerText: {
     ...typography.bodySm,
@@ -418,19 +598,32 @@ const styles = StyleSheet.create({
     ...typography.labelMd,
     color: colors.primary,
   },
+  demoFillBtn: {
+    minHeight: TOUCH_TARGET_MIN - 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.default,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+  },
+  demoFillText: {
+    ...typography.labelSm,
+    color: colors.primary,
+    flexShrink: 1,
+  },
+  footerDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+  },
   footerText: {
     ...typography.bodySm,
     color: colors.textSecondary,
     textAlign: 'center',
-  },
-  demoFillBtn: {
-    alignSelf: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: spacing.sm,
-  },
-  demoFillText: {
-    ...typography.labelSm,
-    color: colors.textSecondary,
-    textDecorationLine: 'underline',
   },
 });

@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppShell, NavItem } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
-import { SplitRow } from '@/design-system/components/Layout';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { InfoBanner, PageHeader, SplitRow } from '@/design-system/components/Layout';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { PATIENT_NAV } from './patient/queue';
@@ -38,8 +38,8 @@ export default function ProfileSettingsScreen() {
     user.role === 'PATIENT'
       ? PATIENT_NAV
       : [
-          { label: 'Dashboard', href: homeRoute, icon: 'dashboard' },
-          { label: 'Profile', href: '/(app)/profile', icon: 'person' },
+          { label: 'Console', href: homeRoute, icon: 'dashboard' },
+          { label: 'Settings', href: '/(app)/profile', icon: 'settings' },
         ];
 
   const handleSave = async () => {
@@ -60,7 +60,7 @@ export default function ProfileSettingsScreen() {
         }),
       });
       await refreshUser();
-      setFeedback({ type: 'ok', text: 'Profile and accessibility settings saved.' });
+      setFeedback({ type: 'ok', text: 'Profile and accessibility preferences saved.' });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -75,51 +75,41 @@ export default function ProfileSettingsScreen() {
     <AppShell
       portalLabel={`${user.role.replace('_', ' ')} Portal`}
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : user.email}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : user.email}
       navItems={navItems}
-      headerTitle="Profile & Accessibility Settings"
+      headerTitle="Profile & Settings"
     >
-      <Card>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.heading}>{user.fullName}</Text>
-            <Text style={styles.sub}>
-              {user.email} • Role: {user.role.replace('_', ' ')}
-              {user.patientProfile?.mrn ? ` • MRN: ${user.patientProfile.mrn}` : ''}
-            </Text>
-          </View>
-          <StatusBadge label="Account Active" tone="success" icon="verified-user" />
-        </View>
+      <PageHeader
+        title={user.fullName}
+        subtitle={`${user.email} • Role: ${user.role.replace('_', ' ')}${
+          user.patientProfile?.mrn ? ` • MRN: ${user.patientProfile.mrn}` : ''
+        }`}
+        badge={<StatusBadge label="Account Active" tone="success" icon="verified-user" />}
+        actions={
+          <Button
+            label="Save Changes"
+            icon="save"
+            size="sm"
+            loading={saving}
+            onPress={handleSave}
+          />
+        }
+      />
 
-        {feedback ? (
-          <View
-            style={[
-              styles.banner,
-              {
-                backgroundColor:
-                  feedback.type === 'ok' ? colors.successContainer : colors.errorContainer,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                ...typography.bodySm,
-                color:
-                  feedback.type === 'ok' ? colors.onSuccessContainer : colors.onErrorContainer,
-              }}
-            >
-              {feedback.text}
-            </Text>
-          </View>
-        ) : null}
-      </Card>
+      {feedback ? (
+        <InfoBanner
+          tone={feedback.type === 'ok' ? 'success' : 'error'}
+          message={feedback.text}
+          onDismiss={() => setFeedback(null)}
+        />
+      ) : null}
 
       <SplitRow
         leftWeight={6}
         rightWeight={6}
         left={
-          <Card>
-            <Text style={styles.sectionTitle}>Personal Details & Display</Text>
+          <Card fullHeight>
+            <Text style={styles.sectionTitle}>Personal Details & Accessibility</Text>
             <TextField label="Full Name" value={fullName} onChangeText={setFullName} />
             <TextField label="Phone Number" value={phone} onChangeText={setPhone} />
 
@@ -130,7 +120,11 @@ export default function ProfileSettingsScreen() {
                   <Pressable
                     key={lang}
                     onPress={() => setPreferredLanguage(lang)}
-                    style={[styles.chip, preferredLanguage === lang && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      preferredLanguage === lang && styles.chipActive,
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                    ]}
                   >
                     <Text
                       style={[
@@ -146,13 +140,17 @@ export default function ProfileSettingsScreen() {
             </View>
 
             <View style={styles.optionGroup}>
-              <Text style={styles.label}>Text Size</Text>
+              <Text style={styles.label}>Display Text Size</Text>
               <View style={styles.chipRow}>
                 {(['standard', 'large'] as const).map((sz) => (
                   <Pressable
                     key={sz}
                     onPress={() => setTextSizePreference(sz)}
-                    style={[styles.chip, textSizePreference === sz && styles.chipActive]}
+                    style={[
+                      styles.chip,
+                      textSizePreference === sz && styles.chipActive,
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                    ]}
                   >
                     <Text
                       style={[
@@ -160,7 +158,7 @@ export default function ProfileSettingsScreen() {
                         textSizePreference === sz && styles.chipTextActive,
                       ]}
                     >
-                      {sz === 'standard' ? 'Standard (16px)' : 'Elderly-Friendly Large'}
+                      {sz === 'standard' ? 'Standard (16px)' : 'Large Readability'}
                     </Text>
                   </Pressable>
                 ))}
@@ -169,45 +167,49 @@ export default function ProfileSettingsScreen() {
           </Card>
         }
         right={
-          <Card>
-            <Text style={styles.sectionTitle}>Reminders, Alerts & AI Consent</Text>
+          <Card fullHeight style={styles.justifyCard}>
+            <View style={{ gap: spacing.md }}>
+              <Text style={styles.sectionTitle}>Reminders, Alerts & AI Consent</Text>
 
-            <View style={styles.switchRow}>
-              <View style={styles.flexOne}>
-                <Text style={styles.switchTitle}>Live Queue & Delay Notifications</Text>
-                <Text style={styles.sub}>
-                  Notify when your queue turn is near or doctor schedule changes.
-                </Text>
+              <View style={styles.switchRow}>
+                <View style={styles.flexOne}>
+                  <Text style={styles.switchTitle}>Live Queue & Delay Alerts</Text>
+                  <Text style={styles.sub}>
+                    Notify when queue turn nears or doctor schedule updates.
+                  </Text>
+                </View>
+                <Switch value={notifyQueueUpdates} onValueChange={setNotifyQueueUpdates} />
               </View>
-              <Switch value={notifyQueueUpdates} onValueChange={setNotifyQueueUpdates} />
-            </View>
 
-            <View style={styles.switchRow}>
-              <View style={styles.flexOne}>
-                <Text style={styles.switchTitle}>Medicine Reminders</Text>
-                <Text style={styles.sub}>Scheduled dose reminders from active prescriptions.</Text>
+              <View style={styles.switchRow}>
+                <View style={styles.flexOne}>
+                  <Text style={styles.switchTitle}>Medicine Reminders</Text>
+                  <Text style={styles.sub}>
+                    Scheduled dose reminders from finalized prescriptions.
+                  </Text>
+                </View>
+                <Switch value={notifyMedReminders} onValueChange={setNotifyMedReminders} />
               </View>
-              <Switch value={notifyMedReminders} onValueChange={setNotifyMedReminders} />
-            </View>
 
-            <View style={styles.switchRow}>
-              <View style={styles.flexOne}>
-                <Text style={styles.switchTitle}>Lab Report Ready Alerts</Text>
-                <Text style={styles.sub}>
-                  Notify when Clinic Staff uploads a completed lab report.
-                </Text>
+              <View style={styles.switchRow}>
+                <View style={styles.flexOne}>
+                  <Text style={styles.switchTitle}>Lab Report Ready Alerts</Text>
+                  <Text style={styles.sub}>
+                    Notify when Clinic Staff uploads a completed report.
+                  </Text>
+                </View>
+                <Switch value={notifyLabReports} onValueChange={setNotifyLabReports} />
               </View>
-              <Switch value={notifyLabReports} onValueChange={setNotifyLabReports} />
-            </View>
 
-            <View style={styles.switchRow}>
-              <View style={styles.flexOne}>
-                <Text style={styles.switchTitle}>AI Plain-Language Lab Summary Consent</Text>
-                <Text style={styles.sub}>
-                  Optional informational summary only; never replaces medical advice or diagnosis.
-                </Text>
+              <View style={styles.switchRow}>
+                <View style={styles.flexOne}>
+                  <Text style={styles.switchTitle}>AI Plain-Language Lab Summary</Text>
+                  <Text style={styles.sub}>
+                    Optional informational summary only; never replaces medical advice.
+                  </Text>
+                </View>
+                <Switch value={aiExplanationConsent} onValueChange={setAiExplanationConsent} />
               </View>
-              <Switch value={aiExplanationConsent} onValueChange={setAiExplanationConsent} />
             </View>
 
             <Button label="Save Preferences" onPress={handleSave} loading={saving} icon="save" />
@@ -219,42 +221,38 @@ export default function ProfileSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  heading: { ...typography.headlineMd, color: colors.textPrimary },
+  justifyCard: { justifyContent: 'space-between' },
   sectionTitle: { ...typography.headlineSm, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
   label: { ...typography.labelMd, color: colors.textPrimary },
-  banner: { padding: spacing.sm + 4, borderRadius: radii.md },
   optionGroup: { gap: spacing.sm },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     justifyContent: 'center',
   },
   chipActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  chipText: { ...typography.labelMd, color: colors.textPrimary },
+  chipText: { ...typography.labelSm, color: colors.textPrimary },
   chipTextActive: { color: colors.onPrimary },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    paddingVertical: spacing.xs,
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  switchTitle: { ...typography.labelLg, color: colors.textPrimary },
-  flexOne: { flex: 1 },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
+  switchTitle: { ...typography.labelMd, color: colors.textPrimary },
 });

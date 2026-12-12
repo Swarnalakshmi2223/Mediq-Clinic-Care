@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors, radii, spacing, typography } from '@/design-system/tokens';
+import { colors, radii, shadows, spacing, typography } from '@/design-system/tokens';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
@@ -57,14 +57,15 @@ export default function RegisterScreen() {
             <View style={styles.brandIcon}>
               <MaterialIcons name="person-add" size={24} color={colors.onPrimary} />
             </View>
-            <Text style={styles.title}>Create MediQ Account</Text>
+            <Text style={styles.title}>Create Patient Account</Text>
             <Text style={styles.subtitle}>
-              Register as a patient to book appointments, track your live queue token, and view prescriptions.
+              Book consultations, track your live queue token, view prescriptions, and review lab reports.
             </Text>
           </View>
 
           {serverError ? (
             <View style={styles.errorBanner}>
+              <MaterialIcons name="error-outline" size={18} color={colors.onErrorContainer} />
               <Text style={styles.errorText}>{serverError}</Text>
             </View>
           ) : null}
@@ -76,6 +77,7 @@ export default function RegisterScreen() {
               render={({ field: { onChange, value } }) => (
                 <TextField
                   label="Full Name"
+                  leftIcon="person-outline"
                   placeholder="Ananya Sharma"
                   value={value}
                   onChangeText={onChange}
@@ -89,6 +91,7 @@ export default function RegisterScreen() {
               render={({ field: { onChange, value } }) => (
                 <TextField
                   label="Email Address"
+                  leftIcon="mail-outline"
                   placeholder="ananya.sharma@email.com"
                   autoCapitalize="none"
                   keyboardType="email-address"
@@ -104,6 +107,7 @@ export default function RegisterScreen() {
               render={({ field: { onChange, value } }) => (
                 <TextField
                   label="Phone Number (Optional)"
+                  leftIcon="phone"
                   placeholder="+91 98765 43210"
                   keyboardType="phone-pad"
                   value={value}
@@ -118,6 +122,7 @@ export default function RegisterScreen() {
               render={({ field: { onChange, value } }) => (
                 <TextField
                   label="Password"
+                  leftIcon="lock-outline"
                   placeholder="Minimum 8 characters"
                   secureTextEntry
                   value={value}
@@ -135,12 +140,14 @@ export default function RegisterScreen() {
             />
           </View>
 
-          <Text style={styles.footer}>
-            Already registered?{' '}
-            <Link href="/(auth)/login" style={styles.link}>
-              Sign in to MediQ
-            </Link>
-          </Text>
+          <View style={styles.footerDivider}>
+            <Text style={styles.footer}>
+              Already registered?{' '}
+              <Link href="/(auth)/login" style={styles.link}>
+                Sign in to MediQ
+              </Link>
+            </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -157,12 +164,13 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 480,
     backgroundColor: colors.surfaceLowest,
     borderRadius: radii.xl,
     padding: spacing.xl,
     borderWidth: 1,
     borderColor: colors.border,
+    ...shadows.elevated,
     gap: spacing.lg,
   },
   header: { alignItems: 'center', gap: spacing.xs },
@@ -173,16 +181,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 4,
   },
   title: { ...typography.headlineLg, color: colors.textPrimary, textAlign: 'center' },
-  subtitle: { ...typography.bodyMd, color: colors.textSecondary, textAlign: 'center' },
+  subtitle: { ...typography.bodySm, color: colors.textSecondary, textAlign: 'center' },
   form: { gap: spacing.md },
   errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     backgroundColor: colors.errorContainer,
-    padding: spacing.sm + 4,
-    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+    padding: 12,
+    borderRadius: radii.default,
   },
-  errorText: { ...typography.bodySm, color: colors.onErrorContainer },
+  errorText: { ...typography.bodySm, color: colors.onErrorContainer, flex: 1 },
+  footerDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+  },
   footer: { ...typography.bodySm, color: colors.textSecondary, textAlign: 'center' },
   link: { ...typography.labelMd, color: colors.primary },
 });

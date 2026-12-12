@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import { ConfirmModal } from '@/design-system/components/ConfirmModal';
+import { PageHeader, ResponsiveGrid, SectionTabs } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { formatClinicTime, getUpcomingClinicDates } from '@/lib/dateUtils';
@@ -37,16 +38,25 @@ interface SlotOption {
   available: boolean;
 }
 
+const ACTIVE_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'CHECKED_IN',
+  'WAITING',
+  'IN_CONSULTATION',
+  'RESCHEDULE_REQUESTED',
+];
+
 export default function PatientAppointmentsScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
+  const [filterTab, setFilterTab] = useState<'active' | 'history' | 'all'>('active');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  // Reschedule picker
   const dateChoices = getUpcomingClinicDates(7);
   const [reschedAppt, setReschedAppt] = useState<AppointmentRecord | null>(null);
   const [reschedDate, setReschedDate] = useState(dateChoices[1].dateStr);
@@ -123,36 +133,58 @@ export default function PatientAppointmentsScreen() {
     }
   };
 
+  const activeList = appointments.filter((a) => ACTIVE_STATUSES.includes(a.status));
+  const historyList = appointments.filter((a) => !ACTIVE_STATUSES.includes(a.status));
+  const filtered =
+    filterTab === 'active' ? activeList : filterTab === 'history' ? historyList : appointments;
+
   return (
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="My Appointments"
-      headerAction={
-        <Button
-          label="Book Appointment"
-          icon="add-circle"
-          onPress={() => router.push('/(app)/patient/doctors' as never)}
-        />
-      }
+      headerTitle="Appointments"
     >
+      <PageHeader
+        title="My Appointments"
+        subtitle="Track queue tokens, reschedule upcoming visits, or cancel an active slot."
+        actions={
+          <Button
+            label="Book New Visit"
+            icon="add-circle-outline"
+            size="sm"
+            onPress={() => router.push('/(app)/patient/doctors' as never)}
+          />
+        }
+      />
+
+      <SectionTabs
+        value={filterTab}
+        onChange={setFilterTab}
+        items={[
+          { id: 'active', label: 'Upcoming', badgeCount: activeList.length },
+          { id: 'history', label: 'Past & Cancelled', badgeCount: historyList.length },
+          { id: 'all', label: 'All Visits', badgeCount: appointments.length },
+        ]}
+      />
+
       {loading ? <LoadingState message="Fetching your appointments..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadAppointments} /> : null}
 
-      {!loading && !error && appointments.length === 0 ? (
+      {!loading && !error && filtered.length === 0 ? (
         <EmptyState
           icon="event-busy"
-          title="No appointments yet"
-          description="Book a consultation to receive your queue token."
+          title="No appointments in this view"
+          description="Book a clinic consultation to receive an automatic Queue Token."
           actionLabel="Find a Doctor"
           onAction={() => router.push('/(app)/patient/doctors' as never)}
         />
       ) : null}
 
-      {!loading && !error
-        ? appointments.map((appt) => {
+      {!loading && !error && filtered.length > 0 ? (
+        <ResponsiveGrid columnsDesktop={2} columnsTablet={1} columnsMobile={1}>
+          {filtered.map((appt) => {
             const canModify = [
               'PENDING',
               'CONFIRMED',
@@ -166,42 +198,45 @@ export default function PatientAppointmentsScreen() {
               : null;
 
             return (
-              <Card key={appt.id}>
-                <View style={styles.rowBetween}>
-                  <View style={styles.flexOne}>
-                    <Text style={styles.title}>{appt.doctor.user.fullName}</Text>
-                    <Text style={styles.sub}>
-                      {appt.doctor.specialty} • {appt.doctor.roomNumber}
-                    </Text>
+              <Card key={appt.id} fullHeight style={styles.cardWrap}>
+                <View style={{ gap: spacing.md }}>
+                  <View style={styles.rowBetween}>
+                    <View style={styles.tokenPill}>
+                      <Text style={styles.tokenText}>{appt.queueToken?.tokenCode ?? '—'}</Text>
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Text numberOfLines={1} style={styles.title}>
+                        {appt.doctor.user.fullName}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.sub}>
+                        {appt.doctor.specialty} • {appt.doctor.roomNumber}
+                      </Text>
+                    </View>
+                    <StatusBadge
+                      label={appt.status.replace('_', ' ')}
+                      tone={
+                        appt.status === 'CANCELLED' || appt.status === 'NO_SHOW'
+                          ? 'error'
+                          : appt.status === 'COMPLETED'
+                            ? 'success'
+                            : 'info'
+                      }
+                      icon={appt.status === 'CANCELLED' ? 'cancel' : 'event-available'}
+                    />
                   </View>
-                  <StatusBadge
-                    label={appt.status.replace('_', ' ')}
-                    tone={
-                      appt.status === 'CANCELLED'
-                        ? 'error'
-                        : appt.status === 'COMPLETED'
-                          ? 'success'
-                          : 'info'
-                    }
-                    icon={appt.status === 'CANCELLED' ? 'cancel' : 'event-available'}
-                  />
-                </View>
 
-                <View style={styles.metaGrid}>
-                  <Text style={styles.metaItem}>
-                    Queue Token:{' '}
-                    <Text style={styles.tokenText}>{appt.queueToken?.tokenCode ?? '—'}</Text>
-                  </Text>
-                  <Text style={styles.metaItem}>
-                    Date: {appt.serviceDate} • Confirmed: {confirmedTime}
-                  </Text>
-                  {appt.delayMinutes > 0 ? (
-                    <Text style={styles.delayText}>
-                      Revised Estimate: {estTime ?? 'Time being updated'} (
-                      {appt.delayReasonLabel ?? 'Schedule Delay'})
+                  <View style={styles.metaBox}>
+                    <Text style={styles.metaItem}>
+                      {appt.serviceDate} • Confirmed {confirmedTime}
                     </Text>
-                  ) : null}
-                  <Text style={styles.sub}>Reason: {appt.visitReason}</Text>
+                    {appt.delayMinutes > 0 ? (
+                      <Text style={styles.delayText}>
+                        Revised Estimate: {estTime ?? 'Updating'} (
+                        {appt.delayReasonLabel ?? 'Schedule Delay'})
+                      </Text>
+                    ) : null}
+                    <Text style={styles.sub}>Reason: {appt.visitReason}</Text>
+                  </View>
                 </View>
 
                 {canModify ? (
@@ -209,14 +244,16 @@ export default function PatientAppointmentsScreen() {
                     <Button
                       label="Reschedule"
                       variant="secondary"
+                      size="sm"
                       onPress={() => {
                         setReschedAppt(appt);
                         void loadSlotsForReschedule(appt.doctor.id, reschedDate);
                       }}
                     />
                     <Button
-                      label="Cancel Appointment"
+                      label="Cancel"
                       variant="tertiary"
+                      size="sm"
                       onPress={() => setCancelTargetId(appt.id)}
                     />
                   </View>
@@ -236,6 +273,7 @@ export default function PatientAppointmentsScreen() {
                           style={[
                             styles.chip,
                             reschedDate === dc.dateStr && styles.chipActive,
+                            Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
                           ]}
                         >
                           <Text
@@ -260,6 +298,7 @@ export default function PatientAppointmentsScreen() {
                             style={[
                               styles.chip,
                               reschedSlotIso === s.startTimeIso && styles.chipActive,
+                              Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
                             ]}
                           >
                             <Text
@@ -277,6 +316,7 @@ export default function PatientAppointmentsScreen() {
                     <View style={styles.actions}>
                       <Button
                         label="Confirm Reschedule"
+                        size="sm"
                         disabled={!reschedSlotIso}
                         loading={reschedBusy}
                         onPress={() => void submitReschedule()}
@@ -284,6 +324,7 @@ export default function PatientAppointmentsScreen() {
                       <Button
                         label="Close"
                         variant="secondary"
+                        size="sm"
                         onPress={() => setReschedAppt(null)}
                       />
                     </View>
@@ -291,15 +332,16 @@ export default function PatientAppointmentsScreen() {
                 ) : null}
               </Card>
             );
-          })
-        : null}
+          })}
+        </ResponsiveGrid>
+      ) : null}
 
       <ConfirmModal
         visible={Boolean(cancelTargetId)}
         title="Cancel this appointment?"
-        message="Cancelling will release your slot and cancel your queue token. Click Cancel to keep your appointment."
-        confirmLabel="Yes, Cancel Appointment"
-        cancelLabel="Keep Appointment"
+        message="Cancelling releases your slot and voids your queue token. Click Keep Slot to stay booked."
+        confirmLabel="Yes, Cancel Slot"
+        cancelLabel="Keep Slot"
         tone="danger"
         loading={cancelling}
         onCancel={() => setCancelTargetId(null)}
@@ -310,38 +352,54 @@ export default function PatientAppointmentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  cardWrap: {
+    justifyContent: 'space-between',
+  },
   rowBetween: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
   },
-  flexOne: { flex: 1 },
-  title: { ...typography.headlineSm, color: colors.textPrimary },
-  sub: { ...typography.bodyMd, color: colors.textSecondary },
-  metaGrid: { gap: 4 },
-  metaItem: { ...typography.bodyMd, color: colors.textPrimary },
-  tokenText: { ...typography.labelLg, color: colors.primary },
-  delayText: { ...typography.labelMd, color: colors.warning },
+  tokenPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radii.default,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+  },
+  tokenText: { ...typography.monoMd, color: colors.primary },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
+  title: { ...typography.titleMd, color: colors.textPrimary },
+  sub: { ...typography.bodySm, color: colors.textSecondary },
+  metaBox: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 4,
+  },
+  metaItem: { ...typography.labelMd, color: colors.textPrimary },
+  delayText: { ...typography.labelSm, color: colors.warning },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   reschedBox: {
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
   },
   chip: {
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: radii.default,
     backgroundColor: colors.surfaceLowest,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     justifyContent: 'center',
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { ...typography.labelMd, color: colors.textPrimary },
+  chipText: { ...typography.labelSm, color: colors.textPrimary },
 });

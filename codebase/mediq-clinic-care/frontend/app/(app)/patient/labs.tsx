@@ -4,7 +4,7 @@ import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
-import { SplitRow } from '@/design-system/components/Layout';
+import { PageHeader, SplitRow } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -125,18 +125,26 @@ export default function PatientLabsScreen() {
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="Lab Reports & Plain-Language Summary"
+      headerTitle="Lab Reports"
     >
+      <PageHeader
+        title="Diagnostic Lab Reports"
+        subtitle="Track sample collection status, inspect measured values, download files, and read plain-language explanations."
+        actions={
+          <Button label="Refresh" variant="secondary" size="sm" icon="refresh" onPress={loadRequests} />
+        }
+      />
+
       {loading ? <LoadingState message="Loading lab requests & reports..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadRequests} /> : null}
 
       {!loading && !error && requests.length === 0 ? (
         <EmptyState
           icon="biotech"
-          title="No reports yet"
-          description="Lab reports will appear here once ordered by your doctor and uploaded by clinic staff."
+          title="No lab reports yet"
+          description="Lab reports appear here once ordered by your doctor and uploaded by Clinic Staff."
           actionLabel="Refresh Reports"
           onAction={loadRequests}
         />
@@ -151,14 +159,15 @@ export default function PatientLabsScreen() {
               {requests.map((req) => (
                 <Card
                   key={req.id}
+                  padding="md"
                   variant={selectedDetail?.labRequest.id === req.id ? 'highlight' : 'elevated'}
                 >
                   <View style={styles.rowBetween}>
                     <View style={styles.flexOne}>
-                      <Text style={styles.title}>
-                        {req.testName} ({req.requestCode})
+                      <Text style={styles.title}>{req.testName}</Text>
+                      <Text style={styles.sub}>
+                        {req.requestCode} • Ordered by {req.doctor.user.fullName}
                       </Text>
-                      <Text style={styles.sub}>Ordered by {req.doctor.user.fullName}</Text>
                     </View>
                     <StatusBadge
                       label={req.status.replace('_', ' ')}
@@ -169,7 +178,8 @@ export default function PatientLabsScreen() {
 
                   {req.status === 'READY' ? (
                     <Button
-                      label="View Report & Summary"
+                      label="Open Report & Summary"
+                      size="sm"
                       icon="description"
                       onPress={() => void openReport(req.id)}
                     />
@@ -180,29 +190,42 @@ export default function PatientLabsScreen() {
           }
           right={
             selectedDetail ? (
-              <Card variant="highlight">
-                <Text style={styles.title}>{selectedDetail.labRequest.testName}</Text>
+              <Card variant="highlight" fullHeight>
+                <View style={styles.rowBetween}>
+                  <View style={styles.flexOne}>
+                    <Text style={styles.title}>{selectedDetail.labRequest.testName}</Text>
+                    {selectedDetail.report ? (
+                      <Text style={styles.sub}>
+                        Attached file: {selectedDetail.report.originalName}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <StatusBadge label="Ready" tone="success" icon="verified" />
+                </View>
+
                 {selectedDetail.report ? (
                   <>
-                    <Text style={styles.sub}>File: {selectedDetail.report.originalName}</Text>
-                    {selectedDetail.report.markers.map((m, idx) => (
-                      <View key={idx} style={styles.markerRow}>
-                        <View>
-                          <Text style={styles.markerName}>{m.name}</Text>
-                          {m.referenceRange ? (
-                            <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
-                          ) : null}
+                    <View style={{ gap: spacing.sm }}>
+                      {selectedDetail.report.markers.map((m, idx) => (
+                        <View key={idx} style={styles.markerRow}>
+                          <View style={styles.flexOne}>
+                            <Text style={styles.markerName}>{m.name}</Text>
+                            {m.referenceRange ? (
+                              <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
+                            ) : null}
+                          </View>
+                          <Text style={styles.markerVal}>
+                            {m.value} {m.unit ?? ''}
+                          </Text>
                         </View>
-                        <Text style={styles.markerVal}>
-                          {m.value} {m.unit ?? ''}
-                        </Text>
-                      </View>
-                    ))}
+                      ))}
+                    </View>
 
                     <View style={styles.actions}>
                       <Button
-                        label="Download Original Report"
+                        label="Download Original"
                         variant="secondary"
+                        size="sm"
                         icon="download"
                         onPress={() =>
                           void downloadReport(
@@ -212,7 +235,8 @@ export default function PatientLabsScreen() {
                         }
                       />
                       <Button
-                        label="Generate Plain-Language Explanation"
+                        label="Explain in Plain Language"
+                        size="sm"
                         loading={aiBusy}
                         icon="auto-awesome"
                         onPress={() => void generateAiSummary(selectedDetail.labRequest.id)}
@@ -252,7 +276,7 @@ export default function PatientLabsScreen() {
               <EmptyState
                 icon="description"
                 title="Select a Ready Lab Report"
-                description="Click 'View Report & Summary' on a completed lab request to inspect measured markers and download the report."
+                description="Choose a completed report on the left to inspect biomarkers, download the original file, or view an informational summary."
               />
             )
           }
@@ -270,27 +294,32 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  flexOne: { flex: 1 },
-  title: { ...typography.headlineSm, color: colors.textPrimary },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
+  title: { ...typography.titleMd, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
   body: { ...typography.bodyMd, color: colors.textPrimary },
   markerRow: {
-    padding: spacing.md,
+    padding: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: spacing.sm,
   },
-  markerName: { ...typography.labelLg, color: colors.textPrimary },
+  markerName: { ...typography.labelMd, color: colors.textPrimary },
   markerVal: { ...typography.monoMd, color: colors.primary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   aiBox: {
     padding: spacing.md,
     borderRadius: radii.md,
     backgroundColor: colors.infoContainer,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
     gap: spacing.xs,
   },
-  aiHeading: { ...typography.labelLg, color: colors.onInfoContainer },
+  aiHeading: { ...typography.labelMd, color: colors.onInfoContainer },
   disclaimer: { ...typography.labelSm, color: colors.onInfoContainer, marginTop: 4 },
 });

@@ -5,7 +5,11 @@ import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
-import { SplitRow } from '@/design-system/components/Layout';
+import {
+  PageHeader,
+  ResponsiveGrid,
+  SplitRow,
+} from '@/design-system/components/Layout';
 import {
   EmptyState,
   ErrorState,
@@ -202,14 +206,14 @@ export default function PatientDashboardScreen() {
     activeAppt?.status === 'IN_CONSULTATION'
       ? 100
       : queueEntry
-        ? Math.max(15, Math.min(95, 100 - queueEntry.patientsAhead * 18))
+        ? Math.max(18, Math.min(95, 100 - queueEntry.patientsAhead * 18))
         : 20;
 
   return (
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV.map((n) =>
         n.href === '/(app)/patient/notifications'
           ? { ...n, badgeCount: unreadCount }
@@ -217,71 +221,74 @@ export default function PatientDashboardScreen() {
             ? { ...n, badgeCount: readyLabsCount }
             : n
       )}
-      headerTitle="Patient Dashboard"
-      headerAction={
-        <Button
-          label="Book Appointment"
-          icon="add-circle"
-          onPress={() => router.push('/(app)/patient/doctors' as never)}
-        />
-      }
+      headerTitle="Patient Overview"
       sidebarFooter={
-        <View style={{ gap: 4 }}>
+        <View style={{ gap: 2 }}>
           <Text style={styles.helpTitle}>Clinic Help Desk</Text>
-          <Text style={styles.helpText}>Need help with check-in or reports? Call ext. 402.</Text>
+          <Text style={styles.sub}>Front desk ext. 402 • Mon–Sat</Text>
         </View>
       }
     >
       {!connected ? <OfflineBanner onRetry={retryConnection} /> : null}
 
-      <View style={styles.greetingRow}>
-        <View style={styles.flexOne}>
-          <Text style={styles.greeting}>Good day, {user.fullName.split(' ')[0]}</Text>
-          <Text style={styles.sub}>
-            MRN {user.patientProfile?.mrn ?? 'Pending'} • Live clinic queue, medication schedule, and lab updates
-          </Text>
-        </View>
-        <StatusBadge
-          label={connected ? 'Live Queue Synced' : 'Reconnecting'}
-          tone={connected ? 'teal' : 'warning'}
-          icon={connected ? 'wifi' : 'wifi-off'}
-        />
-      </View>
+      <PageHeader
+        title={`Good day, ${user.fullName.split(' ')[0]}`}
+        subtitle={`MRN ${user.patientProfile?.mrn ?? 'Pending'} • Live queue tokens, daily medicine schedule, and lab results`}
+        badge={
+          <StatusBadge
+            label={connected ? 'Live Queue Synced' : 'Reconnecting'}
+            tone={connected ? 'teal' : 'warning'}
+            icon={connected ? 'wifi' : 'wifi-off'}
+          />
+        }
+        actions={
+          <Button
+            label="Book Appointment"
+            icon="add-circle-outline"
+            size="sm"
+            onPress={() => router.push('/(app)/patient/doctors' as never)}
+          />
+        }
+      />
 
       {loading ? <LoadingState message="Loading your clinic dashboard..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadDashboard} /> : null}
 
-      {/* Doctor Delay Alert Banner (Feature C) */}
       {!loading && delayedAppt ? (
         <Card variant="warning">
-          <View style={styles.greetingRow}>
+          <View style={styles.rowBetween}>
             <StatusBadge
               label={`Doctor Unavailable (${delayedAppt.delayReasonLabel ?? 'Delay'})`}
               tone="error"
               icon="warning"
             />
             <Text style={styles.delayMeta}>
-              Original (Confirmed): {formatClinicTime(delayedAppt.scheduledStart)} → Revised Estimate:{' '}
+              Confirmed: {formatClinicTime(delayedAppt.scheduledStart)} → Est:{' '}
               {delayedAppt.estimatedStartAt
                 ? formatClinicTime(delayedAppt.estimatedStartAt)
-                : 'Time being updated'}
+                : 'Updating'}
             </Text>
           </View>
-          <Text style={styles.cardTitle}>
-            Appointment Delay Update • {delayedAppt.doctor.user.fullName}
-          </Text>
-          <Text style={styles.body}>
-            Your confirmed slot remains preserved. Status: {delayedAppt.patientDelayChoice.replace('_', ' ')}.
-          </Text>
+          <View style={{ gap: 4 }}>
+            <Text style={styles.cardTitle}>
+              Schedule Delay Notice • {delayedAppt.doctor.user.fullName}
+            </Text>
+            <Text style={styles.body}>
+              Your confirmed slot remains preserved. Current preference:{' '}
+              {delayedAppt.patientDelayChoice.replace('_', ' ')}.
+            </Text>
+          </View>
           <View style={styles.actionRow}>
             <Button
               label="Continue Waiting"
+              size="sm"
               loading={busyId === delayedAppt.id}
               onPress={() => void handleDelayChoice(delayedAppt.id, 'CONTINUE_WAITING')}
             />
             <Button
               label="Request Reschedule"
               variant="secondary"
+              size="sm"
               loading={busyId === delayedAppt.id}
               onPress={() => void handleDelayChoice(delayedAppt.id, 'RESCHEDULE_REQUESTED')}
             />
@@ -289,193 +296,233 @@ export default function PatientDashboardScreen() {
         </Card>
       ) : null}
 
-      {/* Top Stitch Row (7 cols Live Queue + 5 cols Upcoming Appointment) */}
+      {/* Top Hero Row: Symmetrical Equal Height 7:5 Split */}
       {!loading && activeAppt ? (
         <SplitRow
           leftWeight={7}
           rightWeight={5}
           left={
-            <Card variant="highlight">
-              <View style={styles.greetingRow}>
-                <View>
-                  <Text style={styles.kicker}>LIVE QUEUE TRACKER</Text>
-                  <Text style={styles.sectionHeading}>Your Consultation Turn</Text>
+            <Card variant="highlight" fullHeight style={styles.justifyCard}>
+              <View style={styles.cardTopGap}>
+                <View style={styles.rowBetween}>
+                  <View style={{ gap: 2 }}>
+                    <Text style={styles.kicker}>LIVE QUEUE TRACKER</Text>
+                    <Text style={styles.sectionHeading}>Current Consultation Turn</Text>
+                  </View>
+                  <StatusBadge
+                    label={activeAppt.status.replace('_', ' ')}
+                    tone="info"
+                    icon="hourglass-top"
+                  />
                 </View>
-                <StatusBadge
-                  label={activeAppt.status.replace('_', ' ')}
-                  tone="info"
-                  icon="hourglass-top"
-                />
-              </View>
 
-              <View style={styles.metricsRow}>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricLabel}>Your Token</Text>
-                  <Text style={styles.tokenLarge}>{activeAppt.queueToken?.tokenCode ?? '—'}</Text>
-                  <Text style={styles.sub}>
-                    Now serving: {queueSnapshot?.currentServingToken ?? 'Waiting'}
-                  </Text>
-                </View>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricLabel}>Patients Ahead</Text>
-                  <Text style={styles.metricVal}>{queueEntry?.patientsAhead ?? 0}</Text>
-                  <Text style={styles.sub}>In waiting queue</Text>
-                </View>
-                <View style={styles.metricBox}>
-                  <Text style={styles.metricLabel}>Est. Wait Time</Text>
-                  <Text style={styles.metricVal}>~{queueEntry?.estimatedWaitMinutes ?? 0} min</Text>
-                  <Text style={styles.sub}>Live estimate</Text>
-                </View>
-              </View>
+                <ResponsiveGrid columnsDesktop={3} columnsTablet={3} columnsMobile={1}>
+                  <View style={[styles.metricBox, styles.metricAccent]}>
+                    <Text style={styles.metricLabel}>Your Token</Text>
+                    <Text style={styles.tokenLarge}>{activeAppt.queueToken?.tokenCode ?? '—'}</Text>
+                    <Text style={styles.sub}>
+                      Serving: {queueSnapshot?.currentServingToken ?? 'Waiting'}
+                    </Text>
+                  </View>
+                  <View style={styles.metricBox}>
+                    <Text style={styles.metricLabel}>Ahead of You</Text>
+                    <Text style={styles.metricVal}>{queueEntry?.patientsAhead ?? 0}</Text>
+                    <Text style={styles.sub}>Patients waiting</Text>
+                  </View>
+                  <View style={styles.metricBox}>
+                    <Text style={styles.metricLabel}>Est. Wait</Text>
+                    <Text style={styles.metricVal}>~{queueEntry?.estimatedWaitMinutes ?? 0}m</Text>
+                    <Text style={styles.sub}>Live estimate</Text>
+                  </View>
+                </ResponsiveGrid>
 
-              <View style={styles.progressWrap}>
-                <View style={styles.greetingRow}>
-                  <Text style={styles.sub}>Queue progress</Text>
-                  <Text style={styles.sub}>{progressPct}%</Text>
-                </View>
-                <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+                <View style={styles.progressWrap}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.sub}>Queue progression</Text>
+                    <Text style={styles.progressPct}>{progressPct}%</Text>
+                  </View>
+                  <View style={styles.progressTrack}>
+                    <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+                  </View>
                 </View>
               </View>
 
               <Button
-                label="Open Live Queue View"
+                label="Open Full Queue View"
                 variant="secondary"
+                size="sm"
                 icon="groups"
                 onPress={() => router.replace('/(app)/patient/queue' as never)}
               />
             </Card>
           }
           right={
-            <Card>
-              <View style={styles.greetingRow}>
-                <View>
-                  <Text style={styles.kicker}>UPCOMING APPOINTMENT</Text>
-                  <Text style={styles.sectionHeading}>
-                    {activeAppt.serviceDate}, {formatClinicTime(activeAppt.scheduledStart)}
+            <Card fullHeight style={styles.justifyCard}>
+              <View style={styles.cardTopGap}>
+                <View style={styles.rowBetween}>
+                  <View style={{ gap: 2 }}>
+                    <Text style={styles.kicker}>NEXT APPOINTMENT</Text>
+                    <Text style={styles.sectionHeading}>
+                      {activeAppt.serviceDate} • {formatClinicTime(activeAppt.scheduledStart)}
+                    </Text>
+                  </View>
+                  <StatusBadge label="Confirmed" tone="success" icon="check-circle" />
+                </View>
+
+                <View style={styles.softBox}>
+                  <Text style={styles.medTitle}>{activeAppt.doctor.user.fullName}</Text>
+                  <Text style={styles.sub}>
+                    {activeAppt.doctor.specialty} • {activeAppt.doctor.roomNumber}
                   </Text>
                 </View>
-                <StatusBadge label="Confirmed" tone="success" icon="check-circle" />
+
+                <View style={styles.detailLine}>
+                  <Text style={styles.metricLabel}>Visit Reason</Text>
+                  <Text style={styles.body}>{activeAppt.visitReason}</Text>
+                </View>
               </View>
 
-              <View style={styles.softBox}>
-                <Text style={styles.medTitle}>{activeAppt.doctor.user.fullName}</Text>
-                <Text style={styles.sub}>
-                  {activeAppt.doctor.specialty} • {activeAppt.doctor.roomNumber}
-                </Text>
-              </View>
-
-              <View style={{ gap: 2 }}>
-                <Text style={styles.metricLabel}>Visit Reason</Text>
-                <Text style={styles.body}>{activeAppt.visitReason}</Text>
-              </View>
-
-              <View style={styles.actionRow}>
-                <Button
-                  label="Manage Appointments"
-                  variant="secondary"
-                  onPress={() => router.push('/(app)/patient/appointments' as never)}
-                />
-              </View>
+              <Button
+                label="Manage Appointments"
+                variant="secondary"
+                size="sm"
+                icon="calendar-month"
+                onPress={() => router.push('/(app)/patient/appointments' as never)}
+              />
             </Card>
           }
         />
       ) : !loading ? (
         <EmptyState
-          icon="event-busy"
-          title="No active appointments"
-          description="Book a consultation to receive your live Queue Token."
+          icon="event-available"
+          title="No active appointments scheduled"
+          description="Choose a clinic doctor and time slot to receive an instant Queue Token."
           actionLabel="Find a Doctor"
           onAction={() => router.push('/(app)/patient/doctors' as never)}
         />
       ) : null}
 
-      {/* Bottom Stitch Row (7 cols Today's Medicines + 5 cols Labs & Follow-Ups) */}
+      {/* Bottom Row: Symmetrical Equal Height 7:5 Split */}
       {!loading ? (
         <SplitRow
           leftWeight={7}
           rightWeight={5}
           left={
-            <Card>
-              <View style={styles.greetingRow}>
-                <View>
-                  <Text style={styles.sectionHeading}>Today&apos;s Medicine Reminders</Text>
-                  <Text style={styles.sub}>
-                    {takenCount} of {schedules.length} doses completed today
-                  </Text>
-                </View>
-                <Button
-                  label="Full Schedule"
-                  variant="tertiary"
-                  onPress={() => router.replace('/(app)/patient/prescriptions' as never)}
-                />
-              </View>
-
-              {schedules.length === 0 ? (
-                <Text style={styles.sub}>No medicine doses scheduled today.</Text>
-              ) : (
-                schedules.slice(0, 4).map((s) => (
-                  <View key={s.id} style={styles.medRow}>
-                    <View style={styles.flexOne}>
-                      <Text style={styles.medTitle}>
-                        {s.medicineName} ({s.dosage})
-                      </Text>
-                      <Text style={styles.sub}>
-                        Due {s.scheduledTimeLocal} {s.instructions ? `• ${s.instructions}` : ''}
-                      </Text>
-                    </View>
-                    {s.todayLog ? (
-                      <StatusBadge label={s.todayLog.status} tone="success" icon="check-circle" />
-                    ) : (
-                      <View style={styles.actionRow}>
-                        <Button
-                          label="Mark as Taken"
-                          loading={busyId === s.id}
-                          onPress={() => void handleMarkDose(s.id, 'TAKEN')}
-                        />
-                        <Button
-                          label="Skip"
-                          variant="secondary"
-                          onPress={() => void handleMarkDose(s.id, 'SKIPPED')}
-                        />
-                      </View>
-                    )}
+            <Card fullHeight style={styles.justifyCard}>
+              <View style={styles.cardTopGap}>
+                <View style={styles.rowBetween}>
+                  <View style={{ gap: 2 }}>
+                    <Text style={styles.sectionHeading}>Today&apos;s Medicine Reminders</Text>
+                    <Text style={styles.sub}>
+                      {takenCount} of {schedules.length} dose(s) logged today
+                    </Text>
                   </View>
-                ))
-              )}
+                  <Button
+                    label="Full Schedule"
+                    variant="tertiary"
+                    size="sm"
+                    onPress={() => router.replace('/(app)/patient/prescriptions' as never)}
+                  />
+                </View>
+
+                {schedules.length === 0 ? (
+                  <View style={styles.softBox}>
+                    <Text style={styles.sub}>No medicine doses scheduled for today.</Text>
+                  </View>
+                ) : (
+                  <View style={{ gap: spacing.sm }}>
+                    {schedules.slice(0, 4).map((s) => (
+                      <View key={s.id} style={styles.medRow}>
+                        <View style={styles.timePill}>
+                          <Text style={styles.timePillText}>{s.scheduledTimeLocal}</Text>
+                        </View>
+                        <View style={styles.flexOne}>
+                          <Text numberOfLines={1} style={styles.medTitle}>
+                            {s.medicineName} ({s.dosage})
+                          </Text>
+                          {s.instructions ? (
+                            <Text numberOfLines={1} style={styles.sub}>
+                              {s.instructions}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {s.todayLog ? (
+                          <StatusBadge
+                            label={s.todayLog.status}
+                            tone={s.todayLog.status === 'TAKEN' ? 'success' : 'neutral'}
+                            icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'remove-circle'}
+                          />
+                        ) : (
+                          <View style={styles.actionRow}>
+                            <Button
+                              label="Taken"
+                              size="sm"
+                              loading={busyId === s.id}
+                              onPress={() => void handleMarkDose(s.id, 'TAKEN')}
+                            />
+                            <Button
+                              label="Skip"
+                              variant="secondary"
+                              size="sm"
+                              onPress={() => void handleMarkDose(s.id, 'SKIPPED')}
+                            />
+                          </View>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
             </Card>
           }
           right={
-            <Card>
-              <Text style={styles.sectionHeading}>Lab Reports & Follow-Ups</Text>
-              <View style={styles.softBox}>
-                <Text style={styles.medTitle}>Lab Reports ({labs.length})</Text>
-                <Text style={styles.sub}>
-                  {readyLabsCount} report(s) ready to view and download
-                </Text>
-                <Button
-                  label="View Lab Reports"
-                  variant="secondary"
-                  icon="biotech"
-                  onPress={() => router.replace('/(app)/patient/labs' as never)}
-                />
-              </View>
+            <Card fullHeight style={styles.justifyCard}>
+              <View style={styles.cardTopGap}>
+                <Text style={styles.sectionHeading}>Lab Reports & Follow-Ups</Text>
 
-              <View style={styles.softBox}>
-                <Text style={styles.medTitle}>
-                  Follow-Up Recommendations ({openFollowUps.length})
-                </Text>
-                <Text style={styles.sub}>
-                  {openFollowUps.length > 0
-                    ? `Recommended: ${openFollowUps[0].recommendedWindow}`
-                    : 'No pending follow-up recommendations'}
-                </Text>
-                <Button
-                  label="Book Follow-Up"
-                  variant="secondary"
-                  icon="event-repeat"
-                  onPress={() => router.replace('/(app)/patient/followups' as never)}
-                />
+                <View style={styles.softBox}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.medTitle}>Lab Reports</Text>
+                    <StatusBadge
+                      label={`${readyLabsCount} Ready`}
+                      tone={readyLabsCount > 0 ? 'success' : 'neutral'}
+                      icon="biotech"
+                    />
+                  </View>
+                  <Text style={styles.sub}>
+                    {labs.length} total test request(s). Open ready reports for downloads and plain-language summaries.
+                  </Text>
+                  <Button
+                    label="Open Lab Reports"
+                    variant="secondary"
+                    size="sm"
+                    icon="biotech"
+                    onPress={() => router.replace('/(app)/patient/labs' as never)}
+                  />
+                </View>
+
+                <View style={styles.softBox}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.medTitle}>Follow-Up Visits</Text>
+                    <StatusBadge
+                      label={`${openFollowUps.length} Open`}
+                      tone={openFollowUps.length > 0 ? 'info' : 'neutral'}
+                      icon="event-repeat"
+                    />
+                  </View>
+                  <Text style={styles.sub}>
+                    {openFollowUps.length > 0
+                      ? `Recommended window: ${openFollowUps[0].recommendedWindow}`
+                      : 'No pending follow-up visits recommended.'}
+                  </Text>
+                  <Button
+                    label="View Follow-Ups"
+                    variant="secondary"
+                    size="sm"
+                    icon="event-repeat"
+                    onPress={() => router.replace('/(app)/patient/followups' as never)}
+                  />
+                </View>
               </View>
             </Card>
           }
@@ -487,42 +534,53 @@ export default function PatientDashboardScreen() {
 
 const styles = StyleSheet.create({
   guard: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.surface },
-  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  greetingRow: {
+  justifyCard: {
+    justifyContent: 'space-between',
+  },
+  cardTopGap: {
+    gap: spacing.md,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    alignItems: 'center',
+  },
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  greeting: { ...typography.headlineLg, color: colors.textPrimary },
   sectionHeading: { ...typography.headlineMd, color: colors.textPrimary },
   kicker: { ...typography.labelSm, color: colors.primary },
   cardTitle: { ...typography.headlineSm, color: colors.textPrimary },
   body: { ...typography.bodyMd, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
   delayMeta: { ...typography.labelMd, color: colors.onWarningContainer },
-  helpTitle: { ...typography.labelMd, color: colors.primary },
-  helpText: { ...typography.bodySm, color: colors.textSecondary },
-  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  helpTitle: { ...typography.labelSm, color: colors.textPrimary },
   metricBox: {
-    flex: 1,
-    minWidth: 130,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radii.md,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 4,
+    gap: 2,
   },
-  metricLabel: { ...typography.labelMd, color: colors.textSecondary },
+  metricAccent: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.infoBorder,
+  },
+  metricLabel: { ...typography.labelSm, color: colors.textSecondary },
   tokenLarge: { ...typography.monoLg, color: colors.primary },
   metricVal: { ...typography.headlineLg, color: colors.textPrimary },
   progressWrap: { gap: 6 },
+  progressPct: { ...typography.labelSm, color: colors.primary },
   progressTrack: {
-    height: 10,
+    height: 8,
     borderRadius: radii.full,
-    backgroundColor: colors.surfaceContainer,
+    backgroundColor: colors.surfaceHover,
     overflow: 'hidden',
   },
   progressFill: {
@@ -533,23 +591,38 @@ const styles = StyleSheet.create({
   softBox: {
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
   },
+  detailLine: {
+    gap: 2,
+  },
   medRow: {
-    padding: spacing.md,
+    padding: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
   },
-  flexOne: { flex: 1, minWidth: 180 },
+  timePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+  },
+  timePillText: {
+    ...typography.monoMd,
+    color: colors.primary,
+    fontSize: 13,
+  },
+  flexOne: { flex: 1, minWidth: 150, gap: 2 },
   medTitle: { ...typography.titleMd, color: colors.textPrimary },
 });

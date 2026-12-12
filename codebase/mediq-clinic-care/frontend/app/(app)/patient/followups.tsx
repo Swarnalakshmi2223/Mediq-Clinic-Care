@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { PageHeader, ResponsiveGrid } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { getUpcomingClinicDates } from '@/lib/dateUtils';
@@ -115,10 +116,15 @@ export default function PatientFollowUpsScreen() {
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="Follow-Up Recommendations"
+      headerTitle="Follow-Up Visits"
     >
+      <PageHeader
+        title="Follow-Up Recommendations"
+        subtitle="Book doctor-recommended return visits in two taps without re-entering clinic history."
+      />
+
       {loading ? <LoadingState message="Loading doctor-recommended follow-ups..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadFollowUps} /> : null}
 
@@ -132,126 +138,163 @@ export default function PatientFollowUpsScreen() {
         />
       ) : null}
 
-      {!loading &&
-        followUps.map((rec) => (
-          <Card key={rec.id}>
-            <View style={styles.rowBetween}>
-              <View style={styles.flexOne}>
-                <Text style={styles.title}>
-                  {rec.doctor.user.fullName} • {rec.recommendedWindow}
-                </Text>
-                <Text style={styles.sub}>{rec.reason}</Text>
-                <Text style={styles.sub}>
-                  Suggested window: {rec.earliestDate.slice(0, 10)} to {rec.latestDate.slice(0, 10)}
-                </Text>
-              </View>
-              <StatusBadge
-                label={rec.status}
-                tone={rec.status === 'BOOKED' ? 'success' : 'info'}
-                icon={rec.status === 'BOOKED' ? 'check-circle' : 'event-repeat'}
-              />
-            </View>
-
-            {rec.status === 'BOOKED' && rec.bookedAppointment ? (
-              <Text style={styles.bookedText}>
-                Booked • Queue Token {rec.bookedAppointment.queueToken?.tokenCode ?? '—'} on{' '}
-                {rec.bookedAppointment.scheduledStart.slice(0, 10)}
-              </Text>
-            ) : (
-              <Button
-                label="Choose Follow-Up Slot"
-                icon="calendar-month"
-                onPress={() => void openBookingFor(rec)}
-              />
-            )}
-
-            {activeRecId === rec.id ? (
-              <View style={styles.pickerBox}>
-                <View style={styles.slotGrid}>
-                  {dateChoices.slice(0, 6).map((dc) => (
-                    <Pressable
-                      key={dc.dateStr}
-                      onPress={() => void openBookingFor(rec, dc.dateStr)}
-                      style={[
-                        styles.slotChip,
-                        bookingDate === dc.dateStr && styles.slotSelected,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.slotText,
-                          bookingDate === dc.dateStr && { color: colors.onPrimary },
-                        ]}
-                      >
-                        {dc.shortLabel}
-                      </Text>
-                    </Pressable>
-                  ))}
+      {!loading && followUps.length > 0 ? (
+        <ResponsiveGrid columnsDesktop={2} columnsTablet={1} columnsMobile={1}>
+          {followUps.map((rec) => (
+            <Card key={rec.id} fullHeight style={styles.cardWrap}>
+              <View style={{ gap: spacing.sm }}>
+                <View style={styles.rowBetween}>
+                  <View style={styles.flexOne}>
+                    <Text style={styles.title}>
+                      {rec.doctor.user.fullName} • {rec.recommendedWindow}
+                    </Text>
+                    <Text style={styles.sub}>{rec.reason}</Text>
+                    <Text style={styles.sub}>
+                      Window: {rec.earliestDate.slice(0, 10)} to {rec.latestDate.slice(0, 10)}
+                    </Text>
+                  </View>
+                  <StatusBadge
+                    label={rec.status}
+                    tone={rec.status === 'BOOKED' ? 'success' : 'info'}
+                    icon={rec.status === 'BOOKED' ? 'check-circle' : 'event-repeat'}
+                  />
                 </View>
 
-                <View style={styles.slotGrid}>
-                  {slots.length === 0 ? (
-                    <Text style={styles.sub}>No open slots on {bookingDate}.</Text>
-                  ) : (
-                    slots.map((s) => {
-                      const selected = selectedSlotIso === s.startTimeIso;
-                      return (
+                {rec.status === 'BOOKED' && rec.bookedAppointment ? (
+                  <View style={styles.bookedBox}>
+                    <Text style={styles.bookedText}>
+                      Booked • Queue Token {rec.bookedAppointment.queueToken?.tokenCode ?? '—'} on{' '}
+                      {rec.bookedAppointment.scheduledStart.slice(0, 10)}
+                    </Text>
+                  </View>
+                ) : (
+                  <Button
+                    label="Choose Follow-Up Slot"
+                    icon="calendar-month"
+                    size="sm"
+                    onPress={() => void openBookingFor(rec)}
+                  />
+                )}
+
+                {activeRecId === rec.id ? (
+                  <View style={styles.pickerBox}>
+                    <View style={styles.slotGrid}>
+                      {dateChoices.slice(0, 6).map((dc) => (
                         <Pressable
-                          key={s.startTimeIso}
-                          onPress={() => setSelectedSlotIso(s.startTimeIso)}
-                          style={[styles.slotChip, selected && styles.slotSelected]}
+                          key={dc.dateStr}
+                          onPress={() => void openBookingFor(rec, dc.dateStr)}
+                          style={[
+                            styles.slotChip,
+                            bookingDate === dc.dateStr && styles.slotSelected,
+                            Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                          ]}
                         >
-                          <Text style={[styles.slotText, selected && { color: colors.onPrimary }]}>
-                            {s.label}
+                          <Text
+                            style={[
+                              styles.slotText,
+                              bookingDate === dc.dateStr && { color: colors.onPrimary },
+                            ]}
+                          >
+                            {dc.shortLabel}
                           </Text>
                         </Pressable>
-                      );
-                    })
-                  )}
-                </View>
+                      ))}
+                    </View>
 
-                <Button
-                  label="Confirm Follow-Up Booking"
-                  disabled={!selectedSlotIso}
-                  loading={busy}
-                  onPress={() => void confirmFollowUp(rec)}
-                />
+                    <View style={styles.slotGrid}>
+                      {slots.length === 0 ? (
+                        <Text style={styles.sub}>No open slots on {bookingDate}.</Text>
+                      ) : (
+                        slots.map((s) => {
+                          const selected = selectedSlotIso === s.startTimeIso;
+                          return (
+                            <Pressable
+                              key={s.startTimeIso}
+                              onPress={() => setSelectedSlotIso(s.startTimeIso)}
+                              style={[
+                                styles.slotChip,
+                                selected && styles.slotSelected,
+                                Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.slotText,
+                                  selected && { color: colors.onPrimary },
+                                ]}
+                              >
+                                {s.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })
+                      )}
+                    </View>
+
+                    <View style={styles.actions}>
+                      <Button
+                        label="Confirm Follow-Up"
+                        size="sm"
+                        disabled={!selectedSlotIso}
+                        loading={busy}
+                        onPress={() => void confirmFollowUp(rec)}
+                      />
+                      <Button
+                        label="Close"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => setActiveRecId(null)}
+                      />
+                    </View>
+                  </View>
+                ) : null}
               </View>
-            ) : null}
-          </Card>
-        ))}
+            </Card>
+          ))}
+        </ResponsiveGrid>
+      ) : null}
     </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
+  cardWrap: { justifyContent: 'space-between' },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    flexWrap: 'wrap',
   },
-  flexOne: { flex: 1 },
-  title: { ...typography.headlineSm, color: colors.textPrimary },
+  flexOne: { flex: 1, minWidth: 0, gap: 3 },
+  title: { ...typography.titleMd, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
-  bookedText: { ...typography.labelMd, color: colors.success },
+  bookedBox: {
+    backgroundColor: colors.successContainer,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    borderRadius: radii.default,
+    padding: 10,
+  },
+  bookedText: { ...typography.labelMd, color: colors.onSuccessContainer },
   pickerBox: {
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
     gap: spacing.sm,
   },
   slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   slotChip: {
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: radii.default,
     backgroundColor: colors.surfaceLowest,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     justifyContent: 'center',
   },
   slotSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  slotText: { ...typography.labelMd, color: colors.textPrimary },
+  slotText: { ...typography.labelSm, color: colors.textPrimary },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

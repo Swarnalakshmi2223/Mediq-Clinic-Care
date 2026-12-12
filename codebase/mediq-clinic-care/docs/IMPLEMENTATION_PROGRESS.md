@@ -39,6 +39,10 @@
 - [x] Verified `.env` configuration, ran initial PostgreSQL Prisma migration (`20261212144031_init`), seeded synthetic demo data (`npm run prisma:seed`), and fixed `startConsultation()` to return the created consultation ID immediately.
 - [x] Executed live End-to-End Acceptance Test against running Express BFF + PostgreSQL 18 + MongoDB 8 across all 4 roles and 6 workflows.
 - [x] Upgraded UI/UX across all 4 role portals (`SplitRow` 2-column Stitch grids, Confirm Logout Modal, Cancel Confirmation Modal, `normalizeExpoPath` active sidebar highlights, `router.replace` top-level tab navigation + `/(auth)/_layout.tsx` route guards to prevent Chrome Back button history loops, Clinic Timezone `dateUtils`, Doctor Lab Reports Review tab, Staff Walk-In & Reschedule assistance, Admin Add Doctor & Audit Logs).
+- [x] **Phase 8: Custom Responsive UI/UX & Alignment Overhaul**
+  - Replaced rigid Stitch-derived layouts with a clean, custom-built Clinical SaaS layout architecture (`PageHeader`, symmetrical equal-height `ResponsiveGrid`, `SectionTabs`, `InfoBanner`, `fullHeight` cards, web-focus-cleaned `TextField` with left icons, and `size="sm"` inline action buttons).
+  - Upgraded `AppShell` with a fixed 256px desktop sidebar, clean uncluttered top bar, and full mobile slide-over drawer so all routes remain accessible on mobile viewports.
+  - Redesigned Login with a 2-column desktop split layout, streamlined Patient Overview/Doctors/Booking/Appointments/Queue/Meds/Labs/Follow-Ups/Alerts/Settings grids, added collapsible Break/Emergency controls to Doctor Console, and organized Clinic Staff and Admin consoles into clean tabbed operational views.
 
 ## Pending Manual Actions
 1. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key) if you want external AI lab summaries and Redis/Kafka enabled.

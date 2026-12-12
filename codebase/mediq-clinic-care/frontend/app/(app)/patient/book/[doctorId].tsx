@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
-import { SplitRow } from '@/design-system/components/Layout';
+import { PageHeader, ResponsiveGrid, SplitRow } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { formatClinicTime, getUpcomingClinicDates } from '@/lib/dateUtils';
@@ -75,7 +75,6 @@ export default function DoctorBookingScreen() {
       ]);
       setDoctor(docRes.doctor);
 
-      // If today has zero remaining open slots (e.g., evening), auto-advance once to Tomorrow
       if (
         !autoAdvanced &&
         date === dateChoices[0].dateStr &&
@@ -147,36 +146,50 @@ export default function DoctorBookingScreen() {
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="Doctor Profile & Slot Booking"
-      headerAction={
-        <Button
-          label="Back to Doctors"
-          variant="secondary"
-          icon="arrow-back"
-          onPress={goBackToDoctors}
-        />
-      }
+      headerTitle="Book Appointment"
     >
+      <PageHeader
+        title={doctor ? doctor.user.fullName : 'Select Appointment Slot'}
+        subtitle={
+          doctor
+            ? `${doctor.specialty} • ${doctor.roomNumber} • Consultation Fee ₹${doctor.consultationFee}`
+            : 'Choose a convenient date and clinic time slot.'
+        }
+        actions={
+          <Button
+            label="Back to Doctors"
+            variant="secondary"
+            size="sm"
+            icon="arrow-back"
+            onPress={goBackToDoctors}
+          />
+        }
+      />
+
       {confirmation ? (
         <Card variant="highlight">
-          <StatusBadge label="Appointment Confirmed" tone="success" icon="check-circle" />
-          <Text style={styles.confirmTitle}>
-            Queue Token Issued: {confirmation.queueToken?.tokenCode ?? 'Pending'}
-          </Text>
+          <View style={styles.rowBetween}>
+            <StatusBadge label="Appointment Confirmed" tone="success" icon="check-circle" />
+            <Text style={styles.tokenBadge}>
+              Token: {confirmation.queueToken?.tokenCode ?? 'Pending'}
+            </Text>
+          </View>
           <Text style={styles.sub}>
-            Your slot with {doctor?.user.fullName} is confirmed for {confirmation.serviceDate} at{' '}
-            {formatClinicTime(confirmation.scheduledStart)}.
+            Confirmed for {confirmation.serviceDate} at{' '}
+            {formatClinicTime(confirmation.scheduledStart)} with {doctor?.user.fullName}.
           </Text>
           <View style={styles.row}>
             <Button
-              label="View My Appointments"
+              label="View Appointments"
+              size="sm"
               onPress={() => router.replace('/(app)/patient/appointments' as never)}
             />
             <Button
               label="Open Live Queue"
               variant="secondary"
+              size="sm"
               onPress={() => router.replace('/(app)/patient/queue' as never)}
             />
           </View>
@@ -191,16 +204,8 @@ export default function DoctorBookingScreen() {
           leftWeight={7}
           rightWeight={5}
           left={
-            <View style={{ gap: spacing.lg }}>
-              <Card>
-                <Text style={styles.docTitle}>{doctor.user.fullName}</Text>
-                <Text style={styles.sub}>
-                  {doctor.specialty} • {doctor.roomNumber} • Consultation Fee ₹
-                  {doctor.consultationFee}
-                </Text>
-              </Card>
-
-              <Card>
+            <Card fullHeight>
+              <View style={{ gap: spacing.md }}>
                 <Text style={styles.sectionTitle}>1. Select Date</Text>
                 <View style={styles.chipRow}>
                   {dateChoices.map((dc) => {
@@ -212,7 +217,11 @@ export default function DoctorBookingScreen() {
                           setAutoAdvanced(true);
                           setDate(dc.dateStr);
                         }}
-                        style={[styles.dateChip, active && styles.dateChipActive]}
+                        style={[
+                          styles.dateChip,
+                          active && styles.dateChipActive,
+                          Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                        ]}
                       >
                         <Text
                           style={[
@@ -226,18 +235,16 @@ export default function DoctorBookingScreen() {
                     );
                   })}
                 </View>
-              </Card>
 
-              <Card>
-                <Text style={styles.sectionTitle}>2. Select Time Slot ({date})</Text>
+                <Text style={styles.sectionTitle}>2. Choose Time Slot ({date})</Text>
                 {slots.length === 0 ? (
                   <EmptyState
                     icon="event-busy"
-                    title="No working slots on this date"
-                    description="Doctors may be off on Sundays. Pick another upcoming date above."
+                    title="No slots available"
+                    description="Doctors may be off on this day. Select another upcoming date above."
                   />
                 ) : (
-                  <View style={styles.slotGrid}>
+                  <ResponsiveGrid columnsDesktop={3} columnsTablet={3} columnsMobile={2} gap={10}>
                     {slots.map((slot) => {
                       const selected = selectedSlot?.startTimeIso === slot.startTimeIso;
                       return (
@@ -249,9 +256,13 @@ export default function DoctorBookingScreen() {
                             styles.slotChip,
                             !slot.available && styles.slotDisabled,
                             selected && styles.slotSelected,
+                            Platform.OS === 'web' && slot.available
+                              ? ({ cursor: 'pointer' } as object)
+                              : null,
                           ]}
                         >
                           <Text
+                            numberOfLines={1}
                             style={[
                               styles.slotText,
                               !slot.available && styles.slotTextDisabled,
@@ -261,33 +272,57 @@ export default function DoctorBookingScreen() {
                             {slot.label}
                           </Text>
                           {!slot.available && slot.unavailableReason ? (
-                            <Text style={styles.slotReason}>{slot.unavailableReason}</Text>
+                            <Text numberOfLines={1} style={styles.slotReason}>
+                              {slot.unavailableReason}
+                            </Text>
                           ) : null}
                         </Pressable>
                       );
                     })}
-                  </View>
+                  </ResponsiveGrid>
                 )}
-              </Card>
-            </View>
+              </View>
+            </Card>
           }
           right={
-            <Card>
-              <Text style={styles.sectionTitle}>3. Booking Summary</Text>
-              <View style={styles.summaryBox}>
-                <Text style={styles.summaryLabel}>Doctor</Text>
-                <Text style={styles.summaryValue}>{doctor.user.fullName}</Text>
-                <Text style={styles.summaryLabel}>Selected Date & Time</Text>
-                <Text style={styles.summaryValue}>
-                  {selectedSlot ? `${date} • ${selectedSlot.label}` : 'Select a time slot on the left'}
-                </Text>
+            <Card fullHeight style={styles.justifyCard}>
+              <View style={{ gap: spacing.md }}>
+                <Text style={styles.sectionTitle}>3. Booking Summary</Text>
+                <View style={styles.summaryBox}>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Doctor</Text>
+                    <Text style={styles.summaryValue}>{doctor.user.fullName}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Department</Text>
+                    <Text style={styles.summaryValue}>{doctor.specialty}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Fee</Text>
+                    <Text style={styles.summaryValue}>₹{doctor.consultationFee}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Selected Time</Text>
+                    <Text
+                      style={[
+                        styles.summaryValue,
+                        selectedSlot ? { color: colors.primary } : undefined,
+                      ]}
+                    >
+                      {selectedSlot ? `${date} • ${selectedSlot.label}` : 'Pick a slot'}
+                    </Text>
+                  </View>
+                </View>
+
+                <TextField
+                  label="Reason for Visit"
+                  placeholder="e.g., Routine blood pressure review"
+                  multiline
+                  value={visitReason}
+                  onChangeText={setVisitReason}
+                />
               </View>
-              <TextField
-                label="Reason for Visit"
-                placeholder="e.g., Quarterly blood pressure follow-up"
-                value={visitReason}
-                onChangeText={setVisitReason}
-              />
+
               <Button
                 label={
                   selectedSlot
@@ -296,6 +331,7 @@ export default function DoctorBookingScreen() {
                 }
                 disabled={!selectedSlot}
                 loading={submitting}
+                fullWidth
                 onPress={handleConfirmBooking}
               />
             </Card>
@@ -307,54 +343,70 @@ export default function DoctorBookingScreen() {
 }
 
 const styles = StyleSheet.create({
+  justifyCard: {
+    justifyContent: 'space-between',
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  docTitle: { ...typography.headlineMd, color: colors.textPrimary },
+  tokenBadge: {
+    ...typography.titleMd,
+    color: colors.primary,
+  },
+  sub: { ...typography.bodySm, color: colors.textSecondary },
   sectionTitle: { ...typography.headlineSm, color: colors.textPrimary },
-  confirmTitle: { ...typography.headlineMd, color: colors.primary },
-  sub: { ...typography.bodyMd, color: colors.textSecondary },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   dateChip: {
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     justifyContent: 'center',
   },
   dateChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  dateChipText: { ...typography.labelMd, color: colors.textPrimary },
-  slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  dateChipText: { ...typography.labelSm, color: colors.textPrimary },
   slotChip: {
-    minHeight: TOUCH_TARGET_MIN,
-    minWidth: 112,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    minHeight: 48,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
+  slotSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   slotDisabled: {
-    backgroundColor: colors.surfaceContainer,
-    opacity: 0.6,
+    backgroundColor: colors.surfaceHover,
+    borderColor: colors.border,
+    opacity: 0.55,
   },
-  slotText: { ...typography.labelMd, color: colors.textPrimary },
+  slotText: { ...typography.labelSm, color: colors.textPrimary },
   slotTextSelected: { color: colors.onPrimary },
-  slotTextDisabled: { color: colors.textSecondary },
-  slotReason: { fontSize: 11, color: colors.textSecondary },
+  slotTextDisabled: { color: colors.outline },
+  slotReason: { fontSize: 11, color: colors.outline, marginTop: 2 },
   summaryBox: {
-    padding: spacing.md,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
-    gap: 4,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
   },
-  summaryLabel: { ...typography.labelSm, color: colors.textSecondary },
-  summaryValue: { ...typography.titleMd, color: colors.textPrimary, marginBottom: 6 },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  summaryLabel: { ...typography.bodySm, color: colors.textSecondary },
+  summaryValue: { ...typography.labelMd, color: colors.textPrimary, textAlign: 'right' },
 });

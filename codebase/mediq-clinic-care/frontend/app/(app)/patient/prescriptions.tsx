@@ -5,7 +5,7 @@ import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
-import { SplitRow } from '@/design-system/components/Layout';
+import { PageHeader, SplitRow } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -99,14 +99,28 @@ export default function PatientPrescriptionsScreen() {
     }
   };
 
+  const takenCount = schedules.filter((s) => s.todayLog?.status === 'TAKEN').length;
+
   return (
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="Prescriptions & Medicine Schedule"
+      headerTitle="Medicines & Prescriptions"
     >
+      <PageHeader
+        title="Prescriptions & Daily Doses"
+        subtitle="Check off scheduled medicine reminders and review digital prescriptions issued by your doctors."
+        badge={
+          <StatusBadge
+            label={`${takenCount}/${schedules.length} Taken Today`}
+            tone={takenCount === schedules.length && schedules.length > 0 ? 'success' : 'info'}
+            icon="medication"
+          />
+        }
+      />
+
       {loading ? <LoadingState message="Loading your medicine schedule..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadData} /> : null}
 
@@ -115,9 +129,11 @@ export default function PatientPrescriptionsScreen() {
           leftWeight={6}
           rightWeight={6}
           left={
-            <Card>
-              <Text style={styles.sectionTitle}>Today&apos;s Medicine Reminders ({today})</Text>
-              {disclaimer ? <Text style={styles.sub}>{disclaimer}</Text> : null}
+            <Card fullHeight>
+              <View style={{ gap: spacing.sm }}>
+                <Text style={styles.sectionTitle}>Today&apos;s Medicine Reminders ({today})</Text>
+                {disclaimer ? <Text style={styles.sub}>{disclaimer}</Text> : null}
+              </View>
 
               {schedules.length > 0 ? (
                 <TextField
@@ -131,47 +147,56 @@ export default function PatientPrescriptionsScreen() {
               {schedules.length === 0 ? (
                 <EmptyState
                   icon="medication"
-                  title="No medicines today"
-                  description="You have no active scheduled doses for today."
+                  title="No medicines scheduled today"
+                  description="Active reminders appear automatically when your doctor finalizes a prescription."
                 />
               ) : (
                 <View style={styles.listGap}>
                   {schedules.map((s) => (
                     <View key={s.id} style={styles.medRow}>
-                      <View style={styles.flexOne}>
-                        <Text style={styles.medName}>
-                          {s.medicineName} ({s.dosage})
-                        </Text>
-                        <Text style={styles.sub}>
-                          Due at {s.scheduledTimeLocal}{' '}
-                          {s.instructions ? `• ${s.instructions}` : ''}
-                        </Text>
+                      <View style={styles.medHeader}>
+                        <View style={styles.timePill}>
+                          <Text style={styles.timePillText}>{s.scheduledTimeLocal}</Text>
+                        </View>
+                        <View style={styles.flexOne}>
+                          <Text style={styles.medName}>
+                            {s.medicineName} ({s.dosage})
+                          </Text>
+                          {s.instructions ? (
+                            <Text style={styles.sub}>{s.instructions}</Text>
+                          ) : null}
+                        </View>
+                        {s.todayLog ? (
+                          <StatusBadge
+                            label={s.todayLog.status}
+                            tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
+                            icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
+                          />
+                        ) : null}
                       </View>
-                      {s.todayLog ? (
-                        <StatusBadge
-                          label={s.todayLog.status}
-                          tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
-                          icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
-                        />
-                      ) : (
+
+                      {!s.todayLog ? (
                         <View style={styles.actions}>
                           <Button
-                            label="Taken"
+                            label="Mark Taken"
+                            size="sm"
                             loading={busyId === s.id}
                             onPress={() => logDose(s.id, 'TAKEN')}
                           />
                           <Button
                             label="Missed"
                             variant="secondary"
+                            size="sm"
                             onPress={() => logDose(s.id, 'MISSED')}
                           />
                           <Button
                             label="Skip"
                             variant="tertiary"
+                            size="sm"
                             onPress={() => logDose(s.id, 'SKIPPED')}
                           />
                         </View>
-                      )}
+                      ) : null}
                     </View>
                   ))}
                 </View>
@@ -179,30 +204,37 @@ export default function PatientPrescriptionsScreen() {
             </Card>
           }
           right={
-            <Card>
+            <Card fullHeight>
               <Text style={styles.sectionTitle}>Digital Prescriptions ({prescriptions.length})</Text>
               {prescriptions.length === 0 ? (
                 <Text style={styles.sub}>
-                  Prescriptions issued after consultations appear here.
+                  Finalized prescriptions from consultations will appear here automatically.
                 </Text>
               ) : (
-                prescriptions.map((rx) => (
-                  <View key={rx.id} style={styles.rxCard}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.medName}>
-                        {rx.code} • {rx.doctor.user.fullName}
-                      </Text>
-                      <StatusBadge label="Finalized" tone="info" icon="verified" />
+                <View style={styles.listGap}>
+                  {prescriptions.map((rx) => (
+                    <View key={rx.id} style={styles.rxCard}>
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flexOne}>
+                          <Text style={styles.medName}>{rx.code}</Text>
+                          <Text style={styles.sub}>
+                            {rx.doctor.user.fullName} • {rx.doctor.specialty}
+                          </Text>
+                        </View>
+                        <StatusBadge label="Finalized" tone="info" icon="verified" />
+                      </View>
+                      {rx.instructions ? <Text style={styles.sub}>{rx.instructions}</Text> : null}
+                      <View style={styles.rxItems}>
+                        {rx.items.map((item) => (
+                          <Text key={item.id} style={styles.itemLine}>
+                            • {item.medicineName} {item.dosage} ({item.route}) —{' '}
+                            {item.frequencyPerDay}x/day for {item.durationDays} days
+                          </Text>
+                        ))}
+                      </View>
                     </View>
-                    {rx.instructions ? <Text style={styles.sub}>{rx.instructions}</Text> : null}
-                    {rx.items.map((item) => (
-                      <Text key={item.id} style={styles.itemLine}>
-                        • {item.medicineName} {item.dosage} ({item.route}) —{' '}
-                        {item.frequencyPerDay}x/day for {item.durationDays} days
-                      </Text>
-                    ))}
-                  </View>
-                ))
+                  ))}
+                </View>
               )}
             </Card>
           }
@@ -213,33 +245,53 @@ export default function PatientPrescriptionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: { ...typography.headlineMd, color: colors.textPrimary },
+  sectionTitle: { ...typography.headlineSm, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
-  listGap: { gap: spacing.sm },
+  listGap: { gap: spacing.sm + 2 },
   medRow: {
-    padding: spacing.md,
+    padding: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
   },
-  flexOne: { flex: 1 },
+  medHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  timePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+  },
+  timePillText: { ...typography.monoMd, color: colors.primary, fontSize: 13 },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
   medName: { ...typography.titleMd, color: colors.textPrimary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   rxCard: {
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: spacing.xs,
+    gap: spacing.sm,
+  },
+  rxItems: {
+    gap: 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.xs + 2,
   },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
-  itemLine: { ...typography.bodyMd, color: colors.textPrimary },
+  itemLine: { ...typography.bodySm, color: colors.textPrimary },
 });

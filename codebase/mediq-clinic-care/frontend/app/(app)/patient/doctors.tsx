@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { PageHeader, ResponsiveGrid } from '@/design-system/components/Layout';
 import { EmptyState, ErrorState, LoadingState } from '@/design-system/components/StateViews';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
 import { PATIENT_NAV } from './queue';
@@ -33,8 +34,6 @@ interface DoctorItem {
 export default function DoctorListingScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const isDesktop = width >= 900;
 
   const [query, setQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('');
@@ -75,7 +74,7 @@ export default function DoctorListingScreen() {
       case 'AVAILABLE':
         return <StatusBadge label="Available" tone="success" icon="check-circle" />;
       case 'BUSY':
-        return <StatusBadge label="In Consultation" tone="info" icon="schedule" />;
+        return <StatusBadge label="Consulting" tone="info" icon="schedule" />;
       case 'ON_BREAK':
         return <StatusBadge label="On Break" tone="warning" icon="coffee" />;
       case 'UNAVAILABLE':
@@ -87,22 +86,29 @@ export default function DoctorListingScreen() {
     <AppShell
       portalLabel="Patient Portal"
       userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `ID: ${user.patientProfile.mrn}` : undefined}
+      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV}
-      headerTitle="Find a Doctor"
-      headerAction={
-        <Button
-          label="My Appointments"
-          variant="secondary"
-          icon="calendar-month"
-          onPress={() => router.push('/(app)/patient/appointments' as never)}
-        />
-      }
+      headerTitle="Doctor Directory"
     >
-      <Card>
+      <PageHeader
+        title="Find a Specialist"
+        subtitle="Filter by department or doctor name and view open clinic time slots."
+        actions={
+          <Button
+            label="My Appointments"
+            variant="secondary"
+            size="sm"
+            icon="calendar-month"
+            onPress={() => router.push('/(app)/patient/appointments' as never)}
+          />
+        }
+      />
+
+      <Card padding="md">
         <TextField
-          label="Search by Doctor Name or Specialty"
-          placeholder="Dr. Priya Nair, Cardiology, Internal Medicine..."
+          label="Search Doctors or Specialties"
+          leftIcon="search"
+          placeholder="Dr. Priya Nair, Cardiology, General Medicine..."
           value={query}
           onChangeText={setQuery}
         />
@@ -110,7 +116,11 @@ export default function DoctorListingScreen() {
         <View style={styles.chipRow}>
           <Pressable
             onPress={() => setSelectedDept('')}
-            style={[styles.chip, !selectedDept && styles.chipActive]}
+            style={[
+              styles.chip,
+              !selectedDept && styles.chipActive,
+              Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+            ]}
           >
             <Text style={[styles.chipText, !selectedDept && styles.chipTextActive]}>
               All Departments
@@ -122,7 +132,11 @@ export default function DoctorListingScreen() {
               <Pressable
                 key={dept.id}
                 onPress={() => setSelectedDept(active ? '' : dept.id)}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  active && styles.chipActive,
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                ]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
                   {dept.name}
@@ -133,14 +147,14 @@ export default function DoctorListingScreen() {
         </View>
       </Card>
 
-      {loading ? <LoadingState message="Loading available doctors..." /> : null}
+      {loading ? <LoadingState message="Loading clinic specialists..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadData} /> : null}
 
       {!loading && !error && doctors.length === 0 ? (
         <EmptyState
           icon="person-search"
           title="No matching doctors"
-          description="Try clearing your search or selecting another department."
+          description="Try clearing your search or selecting another clinic department."
           actionLabel="Show All Doctors"
           onAction={() => {
             setQuery('');
@@ -149,33 +163,54 @@ export default function DoctorListingScreen() {
         />
       ) : null}
 
-      {!loading && !error ? (
-        <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
-          {doctors.map((doc) => (
-            <View key={doc.id} style={isDesktop ? styles.gridCell : undefined}>
-              <Card>
-                <View style={styles.docHeader}>
-                  <View style={styles.flexOne}>
-                    <Text style={styles.docName}>{doc.user.fullName}</Text>
-                    <Text style={styles.docSpec}>
-                      {doc.specialty} {doc.qualification ? `• ${doc.qualification}` : ''}
-                    </Text>
-                    <Text style={styles.docMeta}>
-                      {doc.roomNumber} • {doc.slotDurationMinutes} min slot • ₹{doc.consultationFee}
-                    </Text>
+      {!loading && !error && doctors.length > 0 ? (
+        <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1}>
+          {doctors.map((doc) => {
+            const initials = doc.user.fullName
+              .replace(/^Dr\.\s*/i, '')
+              .split(' ')
+              .slice(0, 2)
+              .map((p) => p[0])
+              .join('')
+              .toUpperCase();
+
+            return (
+              <Card key={doc.id} fullHeight style={styles.docCard}>
+                <View style={styles.docTop}>
+                  <View style={styles.docHeader}>
+                    <View style={styles.docAvatar}>
+                      <Text style={styles.docAvatarText}>{initials || 'DR'}</Text>
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Text numberOfLines={1} style={styles.docName}>
+                        {doc.user.fullName}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.docSpec}>
+                        {doc.specialty}
+                        {doc.qualification ? ` • ${doc.qualification}` : ''}
+                      </Text>
+                    </View>
+                    {badgeForStatus(doc.availabilityStatus)}
                   </View>
-                  {badgeForStatus(doc.availabilityStatus)}
+
+                  <View style={styles.metaStrip}>
+                    <Text style={styles.metaPill}>{doc.roomNumber}</Text>
+                    <Text style={styles.metaPill}>{doc.slotDurationMinutes} min slot</Text>
+                    <Text style={styles.metaFee}>₹{doc.consultationFee} fee</Text>
+                  </View>
                 </View>
 
                 <Button
-                  label="View Slots & Book Appointment"
+                  label="View Slots & Book"
                   icon="calendar-month"
+                  size="sm"
+                  fullWidth
                   onPress={() => router.push(`/(app)/patient/book/${doc.id}` as never)}
                 />
               </Card>
-            </View>
-          ))}
-        </View>
+            );
+          })}
+        </ResponsiveGrid>
       ) : null}
     </AppShell>
   );
@@ -184,35 +219,65 @@ export default function DoctorListingScreen() {
 const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
-    minHeight: TOUCH_TARGET_MIN,
-    paddingHorizontal: spacing.md,
+    minHeight: 36,
+    paddingHorizontal: 14,
     borderRadius: radii.full,
-    backgroundColor: colors.surfaceLow,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     justifyContent: 'center',
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { ...typography.labelMd, color: colors.textPrimary },
+  chipText: { ...typography.labelSm, color: colors.textSecondary },
   chipTextActive: { color: colors.onPrimary },
-  grid: { gap: spacing.md },
-  gridDesktop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.lg,
+  docCard: {
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
-  gridCell: {
-    width: '48.5%',
+  docTop: {
+    gap: spacing.md,
   },
   docHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: spacing.sm + 4,
+  },
+  docAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  docAvatarText: {
+    ...typography.labelMd,
+    color: colors.primary,
+  },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
+  docName: { ...typography.titleMd, color: colors.textPrimary },
+  docSpec: { ...typography.bodySm, color: colors.textSecondary },
+  metaStrip: {
+    flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
     gap: spacing.sm,
   },
-  flexOne: { flex: 1, gap: 2 },
-  docName: { ...typography.headlineSm, color: colors.textPrimary },
-  docSpec: { ...typography.bodyMd, color: colors.textSecondary },
-  docMeta: { ...typography.bodySm, color: colors.primary },
+  metaPill: {
+    ...typography.bodySm,
+    color: colors.textSecondary,
+  },
+  metaFee: {
+    ...typography.labelMd,
+    color: colors.primary,
+  },
 });
