@@ -35,9 +35,9 @@
   - Replaced web-only `<aside>` in `AppShell.tsx` with React Native `<View>` for native Android/iOS compatibility, added `frontend/expo-env.d.ts`, aligned Expo SDK 52 package versions, and upgraded `multer` to `^2.0.1`.
 
 ## Currently In Development
-- [ ] Running final backend + frontend verification gates and pushing milestone to GitHub.
+- [x] Verified `.env` configuration, ran initial PostgreSQL Prisma migration (`20261212144031_init`), seeded synthetic demo data (`npm run prisma:seed`), and fixed `startConsultation()` to return the created consultation ID immediately.
+- [x] Executed live End-to-End Acceptance Test against running Express BFF + PostgreSQL 18 + MongoDB 8 across all 4 roles and 6 workflows.
 
 ## Pending Manual Actions
-1. Create PostgreSQL `mediq` database and configure `.env` (`DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`) to run `npx prisma migrate dev` and `npm run prisma:seed` locally.
-2. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key).
-3. Configure Git SSL backend (`git config --global http.sslBackend openssl`) if pushing over HTTPS hits Windows `schannel` root trust error.
+1. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key) if you want external AI lab summaries and Redis/Kafka enabled.
+2. Start backend (`cd codebase/mediq-clinic-care/backend && npm run dev`) and Expo Web (`cd codebase/mediq-clinic-care/frontend && npx expo start --web`) for interactive UI walkthrough.

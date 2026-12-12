@@ -335,7 +335,7 @@ export async function startConsultation(
       include: { queueToken: true, consultation: true },
     });
 
-    await tx.consultation.upsert({
+    const consultation = await tx.consultation.upsert({
       where: { appointmentId: appt.id },
       update: {},
       create: {
@@ -367,7 +367,7 @@ export async function startConsultation(
       tokenCode: appt.queueToken?.tokenCode,
     });
 
-    return res;
+    return { ...res, consultation };
   });
 
   await cacheDelPrefix(`queue:${appt.doctorId}:${appt.serviceDate}`);
