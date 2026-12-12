@@ -6,6 +6,7 @@ import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import {
+  FocusBanner,
   PageHeader,
   ResponsiveGrid,
   SplitRow,
@@ -73,6 +74,12 @@ interface FollowUpSummary {
   id: string;
   recommendedWindow: string;
   status: string;
+}
+
+function getAppointmentTimestamp(appointment: AppointmentItem) {
+  const scheduled = Date.parse(appointment.scheduledStart);
+  if (!Number.isNaN(scheduled)) return scheduled;
+  return Date.parse(`${appointment.serviceDate}T00:00:00`);
 }
 
 export default function PatientDashboardScreen() {
@@ -151,12 +158,15 @@ export default function PatientDashboardScreen() {
     );
   }
 
-  const activeAppt = appointments.find((a) =>
+  const sortedAppointments = [...appointments].sort(
+    (a, b) => getAppointmentTimestamp(a) - getAppointmentTimestamp(b)
+  );
+  const activeAppt = sortedAppointments.find((a) =>
     ['CONFIRMED', 'CHECKED_IN', 'WAITING', 'IN_CONSULTATION', 'RESCHEDULE_REQUESTED'].includes(
       a.status
     )
   );
-  const delayedAppt = appointments.find(
+  const delayedAppt = sortedAppointments.find(
     (a) =>
       ['CONFIRMED', 'CHECKED_IN', 'WAITING', 'RESCHEDULE_REQUESTED'].includes(a.status) &&
       a.delayMinutes > 0
@@ -215,17 +225,18 @@ export default function PatientDashboardScreen() {
       userName={user.fullName}
       userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : undefined}
       navItems={PATIENT_NAV.map((n) =>
-        n.href === '/(app)/patient/notifications'
+        n.href === '/(app)/notifications'
           ? { ...n, badgeCount: unreadCount }
           : n.href === '/(app)/patient/labs'
             ? { ...n, badgeCount: readyLabsCount }
             : n
       )}
-      headerTitle="Patient Overview"
+      headerTitle="Dashboard"
+      notificationCount={unreadCount}
       sidebarFooter={
         <View style={{ gap: 2 }}>
           <Text style={styles.helpTitle}>Clinic Help Desk</Text>
-          <Text style={styles.sub}>Front desk ext. 402 • Mon–Sat</Text>
+          <Text style={styles.helpSub}>Front desk ext. 402 • Mon–Sat</Text>
         </View>
       }
     >
@@ -250,6 +261,40 @@ export default function PatientDashboardScreen() {
           />
         }
       />
+
+      {!loading ? (
+        <FocusBanner
+          icon={delayedAppt ? 'warning-amber' : activeAppt ? 'event' : 'event-available'}
+          eyebrow={delayedAppt ? 'Action needed' : activeAppt ? 'Next up' : 'Plan your care'}
+          title={
+            delayedAppt
+              ? `${delayedAppt.doctor.user.fullName} has a schedule update`
+              : activeAppt
+                ? `${activeAppt.doctor.user.fullName} · ${formatClinicTime(activeAppt.scheduledStart)}`
+                : 'No appointment booked yet'
+          }
+          detail={
+            delayedAppt
+              ? 'Review the delay notice below and choose whether to keep waiting or request a new slot.'
+              : activeAppt
+                ? `${activeAppt.doctor.specialty} · ${activeAppt.status.replace('_', ' ')}`
+                : 'Find a doctor and choose a time slot to receive a live queue token.'
+          }
+          tone={delayedAppt ? 'warning' : activeAppt ? 'primary' : 'teal'}
+          action={
+            <Button
+              label={activeAppt ? 'View appointment' : 'Find a doctor'}
+              variant={delayedAppt ? 'warning' : 'primary'}
+              size="sm"
+              onPress={() =>
+                router.push(
+                  (activeAppt ? '/(app)/patient/appointments' : '/(app)/patient/doctors') as never
+                )
+              }
+            />
+          }
+        />
+      ) : null}
 
       {loading ? <LoadingState message="Loading your clinic dashboard..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadDashboard} /> : null}
@@ -559,7 +604,8 @@ const styles = StyleSheet.create({
   body: { ...typography.bodyMd, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
   delayMeta: { ...typography.labelMd, color: colors.onWarningContainer },
-  helpTitle: { ...typography.labelSm, color: colors.textPrimary },
+  helpTitle: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
+  helpSub: { fontSize: 12, color: '#64748B' },
   metricBox: {
     backgroundColor: colors.surfaceMuted,
     borderRadius: radii.md,

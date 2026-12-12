@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     gap: 5,
     paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radii.full,
     borderWidth: 1,
   },

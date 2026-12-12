@@ -208,8 +208,11 @@ describe('Workflow 1: Appointment Booking & Atomic Queue Token Generation', () =
   it('books an appointment, generates unique sequential tokens, and blocks double booking', async () => {
     const p1Token = tokenFor('u_pat_1', 'PATIENT');
     const p2Token = tokenFor('u_pat_2', 'PATIENT');
-    const futureSlot = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    const secondSlot = new Date(Date.now() + 26 * 60 * 60 * 1000).toISOString();
+    // Pick two consecutive slots on the same future clinic date in Asia/Kolkata
+    const tomorrowClinicDate = new Date(Date.now() + 48 * 60 * 60 * 1000)
+      .toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const futureSlot = new Date(`${tomorrowClinicDate}T09:00:00+05:30`).toISOString();
+    const secondSlot = new Date(`${tomorrowClinicDate}T09:20:00+05:30`).toISOString();
 
     const first = await request(app)
       .post('/api/v1/appointments')

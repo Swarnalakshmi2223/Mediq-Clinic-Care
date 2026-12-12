@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors, radii, shadows, spacing, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
@@ -165,12 +165,14 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 480,
-    backgroundColor: colors.surfaceLowest,
+    backgroundColor: '#FFFFFF',
     borderRadius: radii.xl,
     padding: spacing.xl,
     borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.elevated,
+    borderColor: '#E2E8F0',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 12px 36px -8px rgba(15, 23, 42, 0.08)' } as object)
+      : { elevation: 4 }),
     gap: spacing.lg,
   },
   header: { alignItems: 'center', gap: spacing.xs },

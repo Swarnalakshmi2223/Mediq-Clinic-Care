@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, View, ViewStyle } from 'react-native';
-import { colors, radii, shadows, spacing } from '../tokens';
+import { colors, radii, spacing } from '../tokens';
 
 interface CardProps {
   children: React.ReactNode;
@@ -48,7 +48,7 @@ export function Card({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     borderWidth: 1,
     gap: spacing.md,
     ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box' } as object) : {}),
@@ -57,26 +57,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   elevated: {
-    backgroundColor: colors.surfaceLowest,
-    borderColor: colors.border,
-    ...shadows.card,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E2E8F0',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 1px 2px rgba(15, 39, 76, 0.035)' } as object)
+      : { elevation: 1 }),
   },
   soft: {
-    backgroundColor: colors.surfaceMuted,
-    borderColor: colors.border,
+    backgroundColor: '#F8FAFC',
+    borderColor: '#E2E8F0',
   },
   tinted: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.infoBorder,
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
   },
   warning: {
     backgroundColor: colors.warningContainer,
     borderColor: colors.warningBorder,
   },
   highlight: {
-    backgroundColor: colors.surfaceLowest,
+    backgroundColor: '#FFFFFF',
     borderColor: colors.primary,
     borderWidth: 1.5,
-    ...shadows.elevated,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 6px 18px -4px rgba(30, 95, 214, 0.12)' } as object)
+      : { elevation: 3 }),
   },
 });

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, requireRole } from '../../middleware/auth.middleware';
 import { prisma } from '../../config/prisma';
-import { asyncHandler } from '../../utils/errors';
+import { AppError, asyncHandler } from '../../utils/errors';
 import { sanitizeUser } from '../auth/auth.service';
 import { recordAuditEvent } from '../../services/audit.service';
 
@@ -26,6 +26,13 @@ usersRouter.patch(
   '/me',
   requireAuth,
   asyncHandler(async (req, res) => {
+    if (req.user!.role === 'ADMIN') {
+      throw new AppError(
+        403,
+        'ADMIN_PROFILE_LOCKED',
+        'Admin profile details are managed by system policy.'
+      );
+    }
     const data = updateMeSchema.parse(req.body);
     const { allergies, emergencyContact, ...userFields } = data;
 

@@ -47,6 +47,12 @@ const ACTIVE_STATUSES = [
   'RESCHEDULE_REQUESTED',
 ];
 
+function getAppointmentTimestamp(appointment: AppointmentRecord) {
+  const scheduled = Date.parse(appointment.scheduledStart);
+  if (!Number.isNaN(scheduled)) return scheduled;
+  return Date.parse(`${appointment.serviceDate}T00:00:00`);
+}
+
 export default function PatientAppointmentsScreen() {
   const { user } = useAuth();
   const router = useRouter();
@@ -133,10 +139,20 @@ export default function PatientAppointmentsScreen() {
     }
   };
 
-  const activeList = appointments.filter((a) => ACTIVE_STATUSES.includes(a.status));
-  const historyList = appointments.filter((a) => !ACTIVE_STATUSES.includes(a.status));
+  const activeList = appointments
+    .filter((a) => ACTIVE_STATUSES.includes(a.status))
+    .sort((a, b) => getAppointmentTimestamp(a) - getAppointmentTimestamp(b));
+  const historyList = appointments
+    .filter((a) => !ACTIVE_STATUSES.includes(a.status))
+    .sort((a, b) => getAppointmentTimestamp(b) - getAppointmentTimestamp(a));
   const filtered =
-    filterTab === 'active' ? activeList : filterTab === 'history' ? historyList : appointments;
+    filterTab === 'active'
+      ? activeList
+      : filterTab === 'history'
+        ? historyList
+        : [...appointments].sort(
+            (a, b) => getAppointmentTimestamp(a) - getAppointmentTimestamp(b)
+          );
 
   return (
     <AppShell

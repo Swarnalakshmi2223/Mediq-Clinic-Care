@@ -38,6 +38,89 @@ export function PageHeader({
   );
 }
 
+export function FocusBanner({
+  icon,
+  eyebrow,
+  title,
+  detail,
+  action,
+  tone = 'primary',
+}: {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  eyebrow: string;
+  title: string;
+  detail?: string;
+  action?: React.ReactNode;
+  tone?: 'primary' | 'teal' | 'warning' | 'success';
+}) {
+  const palette = {
+    primary: { bg: '#EAF1FF', border: '#BFD2FF', iconBg: colors.primary, fg: colors.primary },
+    teal: { bg: '#E8FAF7', border: '#B5EEE5', iconBg: colors.tertiary, fg: colors.onTertiaryContainer },
+    warning: { bg: '#FFF8E8', border: '#F5D48A', iconBg: colors.warning, fg: colors.onWarningContainer },
+    success: { bg: '#ECFDF5', border: '#AFE8CC', iconBg: colors.success, fg: colors.onSuccessContainer },
+  }[tone];
+
+  return (
+    <View style={[styles.focusBanner, { backgroundColor: palette.bg, borderColor: palette.border }]}>
+      <View style={[styles.focusIcon, { backgroundColor: palette.iconBg }]}>
+        <MaterialIcons name={icon} size={22} color={colors.onPrimary} />
+      </View>
+      <View style={styles.focusCopy}>
+        <Text style={[styles.focusEyebrow, { color: palette.fg }]}>{eyebrow}</Text>
+        <Text numberOfLines={2} style={styles.focusTitle}>{title}</Text>
+        {detail ? <Text numberOfLines={2} style={styles.focusDetail}>{detail}</Text> : null}
+      </View>
+      {action ? <View style={styles.focusAction}>{action}</View> : null}
+    </View>
+  );
+}
+
+export function StatCard({
+  label,
+  value,
+  sublabel,
+  icon,
+  tone = 'primary',
+}: {
+  label: string;
+  value: string | number;
+  sublabel?: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  tone?: 'primary' | 'teal' | 'success' | 'warning' | 'error';
+}) {
+  const palette = {
+    primary: { bg: colors.primarySoft, border: colors.infoBorder, fg: colors.primary },
+    teal: { bg: colors.tertiaryContainer, border: '#99E2E2', fg: colors.onTertiaryContainer },
+    success: { bg: colors.successContainer, border: colors.successBorder, fg: colors.success },
+    warning: { bg: colors.warningContainer, border: colors.warningBorder, fg: colors.warning },
+    error: { bg: colors.errorContainer, border: colors.errorBorder, fg: colors.error },
+  }[tone];
+
+  return (
+    <View style={styles.statCard}>
+      <View style={styles.statTop}>
+        <Text numberOfLines={1} style={styles.statLabel}>
+          {label}
+        </Text>
+        <View
+          style={[
+            styles.statIconWrap,
+            { backgroundColor: palette.bg, borderColor: palette.border },
+          ]}
+        >
+          <MaterialIcons name={icon} size={17} color={palette.fg} />
+        </View>
+      </View>
+      <Text style={styles.statValue}>{value}</Text>
+      {sublabel ? (
+        <Text numberOfLines={1} style={styles.statSub}>
+          {sublabel}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function SplitRow({
   left,
   right,
@@ -238,7 +321,7 @@ const styles = StyleSheet.create({
   pageHeader: {
     flexDirection: 'column',
     gap: spacing.md,
-    paddingBottom: spacing.xs,
+    paddingBottom: spacing.sm,
   },
   pageHeaderWide: {
     flexDirection: 'row',
@@ -258,7 +341,7 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     ...typography.headlineLg,
-    color: colors.textPrimary,
+    color: colors.textInk,
   },
   pageSubtitle: {
     ...typography.bodySm,
@@ -269,6 +352,48 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  focusBanner: {
+    minHeight: 86,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)' } as object)
+      : { elevation: 2 }),
+  },
+  focusIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  focusCopy: {
+    flex: 1,
+    minWidth: 180,
+    gap: 2,
+  },
+  focusEyebrow: {
+    ...typography.labelSm,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  focusTitle: {
+    ...typography.headlineSm,
+    color: colors.textInk,
+  },
+  focusDetail: {
+    ...typography.bodySm,
+    color: colors.textSecondary,
+  },
+  focusAction: {
+    flexShrink: 0,
   },
   stack: {
     gap: spacing.md,
@@ -307,11 +432,9 @@ const styles = StyleSheet.create({
   },
   tabItemActive: {
     backgroundColor: colors.surfaceLowest,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 1px 2px rgba(15, 23, 42, 0.06)' } as object)
+      : { elevation: 1 }),
   },
   tabLabel: {
     ...typography.labelMd,
@@ -355,5 +478,46 @@ const styles = StyleSheet.create({
   },
   dismissBtn: {
     padding: 4,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: spacing.md + 2,
+    gap: 8,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' } as object)
+      : { elevation: 2 }),
+  },
+  statTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  statLabel: {
+    ...typography.labelSm,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  statIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.default,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '700',
+    color: colors.textInk,
+  },
+  statSub: {
+    fontSize: 12,
+    color: colors.outline,
   },
 });

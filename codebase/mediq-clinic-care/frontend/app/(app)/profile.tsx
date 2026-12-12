@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { AppShell, NavItem } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
@@ -7,21 +7,20 @@ import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import { InfoBanner, PageHeader, SplitRow } from '@/design-system/components/Layout';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
-import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
+import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
-import { PATIENT_NAV } from './patient/queue';
+import {
+  ADMIN_NAV_ITEMS,
+  DOCTOR_NAV_ITEMS,
+  PATIENT_NAV_ITEMS,
+  STAFF_NAV_ITEMS,
+} from '@/features/navigation/roleNav';
 
 export default function ProfileSettingsScreen() {
   const { user, refreshUser } = useAuth();
 
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
-  const [preferredLanguage, setPreferredLanguage] = useState<'en' | 'hi' | 'ta'>(
-    user?.preferredLanguage ?? 'en'
-  );
-  const [textSizePreference, setTextSizePreference] = useState<'standard' | 'large'>(
-    user?.textSizePreference ?? 'standard'
-  );
   const [notifyQueueUpdates, setNotifyQueueUpdates] = useState(user?.notifyQueueUpdates ?? true);
   const [notifyMedReminders, setNotifyMedReminders] = useState(user?.notifyMedReminders ?? true);
   const [notifyLabReports, setNotifyLabReports] = useState(user?.notifyLabReports ?? true);
@@ -30,17 +29,27 @@ export default function ProfileSettingsScreen() {
   );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<
+    { type: 'ok' | 'err'; text: string } | null
+  >(null);
 
   if (!user) return null;
 
-  const homeRoute = getHomeRouteForRole(user.role);
+  const isAdmin = user.role === 'ADMIN';
+  const displayName = isAdmin ? 'Admin' : user.fullName;
+
   const navItems: NavItem[] =
     user.role === 'PATIENT'
-      ? PATIENT_NAV
-      : [
-          { label: 'Console', href: homeRoute, icon: 'dashboard' },
-          { label: 'Settings', href: '/(app)/profile', icon: 'settings' },
-        ];
+      ? PATIENT_NAV_ITEMS
+      : user.role === 'DOCTOR'
+        ? DOCTOR_NAV_ITEMS
+        : user.role === 'CLINIC_STAFF'
+          ? STAFF_NAV_ITEMS
+          : ADMIN_NAV_ITEMS;
 
   const handleSave = async () => {
     setSaving(true);
@@ -51,8 +60,6 @@ export default function ProfileSettingsScreen() {
         body: JSON.stringify({
           fullName,
           phone: phone || undefined,
-          preferredLanguage,
-          textSizePreference,
           notifyQueueUpdates,
           notifyMedReminders,
           notifyLabReports,
@@ -60,7 +67,7 @@ export default function ProfileSettingsScreen() {
         }),
       });
       await refreshUser();
-      setFeedback({ type: 'ok', text: 'Profile and accessibility preferences saved.' });
+      setFeedback({ type: 'ok', text: 'Profile and notification preferences saved.' });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -68,6 +75,41 @@ export default function ProfileSettingsScreen() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setPasswordFeedback(null);
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordFeedback({ type: 'err', text: 'Complete all password fields before saving.' });
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordFeedback({ type: 'err', text: 'Your new password must be at least 8 characters.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordFeedback({ type: 'err', text: 'New password and confirmation do not match.' });
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      await apiRequest('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordFeedback({ type: 'ok', text: 'Your password was changed successfully.' });
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'err',
+        text: err instanceof ApiError ? err.message : 'Unable to change your password.',
+      });
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -81,18 +123,18 @@ export default function ProfileSettingsScreen() {
   return (
     <AppShell
       portalLabel={portalLabels[user.role] ?? 'MediQ Portal'}
-      userName={user.fullName}
-      userMeta={user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : user.email}
+      userName={displayName}
+      userMeta={isAdmin ? 'Administrator' : user.patientProfile?.mrn ? `MRN: ${user.patientProfile.mrn}` : user.email}
       navItems={navItems}
       headerTitle="Profile & Settings"
     >
       <PageHeader
-        title={user.fullName}
+        title={displayName}
         subtitle={`${user.email} • Role: ${user.role.replace('_', ' ')}${
           user.patientProfile?.mrn ? ` • MRN: ${user.patientProfile.mrn}` : ''
         }`}
         badge={<StatusBadge label="Account Active" tone="success" icon="verified-user" />}
-        actions={
+        actions={!isAdmin ? (
           <Button
             label="Save Changes"
             icon="save"
@@ -100,7 +142,7 @@ export default function ProfileSettingsScreen() {
             loading={saving}
             onPress={handleSave}
           />
-        }
+        ) : undefined}
       />
 
       {feedback ? (
@@ -111,66 +153,46 @@ export default function ProfileSettingsScreen() {
         />
       ) : null}
 
+      {isAdmin ? (
+        <Card>
+          <View style={styles.adminHeader}>
+            <View style={styles.flexOne}>
+              <Text style={styles.sectionTitle}>Admin Account</Text>
+              <Text style={styles.sub}>
+                This account manages clinic operations, users, governance, and system health.
+              </Text>
+            </View>
+            <StatusBadge label="Managed by policy" tone="neutral" icon="lock" />
+          </View>
+          <View style={styles.adminDetails}>
+            <View style={styles.adminDetailRow}>
+              <Text style={styles.adminDetailLabel}>Account name</Text>
+              <Text style={styles.adminDetailValue}>Admin</Text>
+            </View>
+            <View style={styles.adminDetailRow}>
+              <Text style={styles.adminDetailLabel}>Email</Text>
+              <Text style={styles.adminDetailValue}>{user.email}</Text>
+            </View>
+            <View style={styles.adminDetailRow}>
+              <Text style={styles.adminDetailLabel}>Access</Text>
+              <Text style={styles.adminDetailValue}>Full clinic administration</Text>
+            </View>
+          </View>
+          <InfoBanner
+            tone="info"
+            message="Admin profile details and password changes are managed by system policy and are not editable here."
+          />
+        </Card>
+      ) : (
+        <>
       <SplitRow
         leftWeight={6}
         rightWeight={6}
         left={
           <Card fullHeight>
-            <Text style={styles.sectionTitle}>Personal Details & Accessibility</Text>
+            <Text style={styles.sectionTitle}>Personal Details</Text>
             <TextField label="Full Name" value={fullName} onChangeText={setFullName} />
             <TextField label="Phone Number" value={phone} onChangeText={setPhone} />
-
-            <View style={styles.optionGroup}>
-              <Text style={styles.label}>Preferred Language</Text>
-              <View style={styles.chipRow}>
-                {(['en', 'hi', 'ta'] as const).map((lang) => (
-                  <Pressable
-                    key={lang}
-                    onPress={() => setPreferredLanguage(lang)}
-                    style={[
-                      styles.chip,
-                      preferredLanguage === lang && styles.chipActive,
-                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        preferredLanguage === lang && styles.chipTextActive,
-                      ]}
-                    >
-                      {lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi' : 'Tamil'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
-            <View style={styles.optionGroup}>
-              <Text style={styles.label}>Display Text Size</Text>
-              <View style={styles.chipRow}>
-                {(['standard', 'large'] as const).map((sz) => (
-                  <Pressable
-                    key={sz}
-                    onPress={() => setTextSizePreference(sz)}
-                    style={[
-                      styles.chip,
-                      textSizePreference === sz && styles.chipActive,
-                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        textSizePreference === sz && styles.chipTextActive,
-                      ]}
-                    >
-                      {sz === 'standard' ? 'Standard (16px)' : 'Large Readability'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
           </Card>
         }
         right={
@@ -223,6 +245,61 @@ export default function ProfileSettingsScreen() {
           </Card>
         }
       />
+
+      <Card>
+        <View style={styles.passwordHeader}>
+          <View style={styles.flexOne}>
+            <Text style={styles.sectionTitle}>Change Password</Text>
+            <Text style={styles.sub}>
+              Use a unique password with at least 8 characters to protect your MediQ account.
+            </Text>
+          </View>
+          <StatusBadge label="Secure" tone="teal" icon="lock" />
+        </View>
+
+        {passwordFeedback ? (
+          <InfoBanner
+            tone={passwordFeedback.type === 'ok' ? 'success' : 'error'}
+            message={passwordFeedback.text}
+            onDismiss={() => setPasswordFeedback(null)}
+          />
+        ) : null}
+
+        <View style={styles.passwordFields}>
+          <TextField
+            label="Current Password"
+            leftIcon="lock-outline"
+            secureTextEntry
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+          />
+          <TextField
+            label="New Password"
+            leftIcon="lock-reset"
+            secureTextEntry
+            value={newPassword}
+            onChangeText={setNewPassword}
+          />
+          <TextField
+            label="Confirm New Password"
+            leftIcon="verified-user"
+            secureTextEntry
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+          />
+        </View>
+
+        <View style={styles.passwordAction}>
+          <Button
+            label="Update Password"
+            icon="lock-reset"
+            loading={passwordSaving}
+            onPress={handleChangePassword}
+          />
+        </View>
+      </Card>
+        </>
+      )}
     </AppShell>
   );
 }
@@ -231,24 +308,36 @@ const styles = StyleSheet.create({
   justifyCard: { justifyContent: 'space-between' },
   sectionTitle: { ...typography.headlineSm, color: colors.textPrimary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
-  label: { ...typography.labelMd, color: colors.textPrimary },
-  optionGroup: { gap: spacing.sm },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    minHeight: 38,
-    paddingHorizontal: 14,
-    borderRadius: radii.default,
-    backgroundColor: colors.surfaceMuted,
+  passwordHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  passwordFields: { gap: spacing.md },
+  passwordAction: { flexDirection: 'row', justifyContent: 'flex-start' },
+  adminHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  adminDetails: {
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    justifyContent: 'center',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    overflow: 'hidden',
   },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+  adminDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  chipText: { ...typography.labelSm, color: colors.textPrimary },
-  chipTextActive: { color: colors.onPrimary },
+  adminDetailLabel: { ...typography.labelMd, color: colors.textSecondary },
+  adminDetailValue: { ...typography.labelMd, color: colors.textPrimary, textAlign: 'right' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

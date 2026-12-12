@@ -330,4 +330,39 @@ describe('MediQ Auth & RBAC API (Phase 1)', () => {
     expect(patchRes.body.user.preferredLanguage).toBe('hi');
     expect(patchRes.body.user.notifyQueueUpdates).toBe(false);
   });
+
+  it('allows an authenticated user to change their password securely', async () => {
+    const login = await request(app).post('/api/v1/auth/login').send({
+      identifier: 'priya.nair@mediq.demo',
+      password: 'MediQDemo!2026',
+    });
+    const token = login.body.accessToken as string;
+
+    const changed = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        currentPassword: 'MediQDemo!2026',
+        newPassword: 'NewSecurePassword!2',
+      });
+
+    expect(changed.status).toBe(200);
+    expect(changed.body.message).toBe('Password changed successfully.');
+
+    const newLogin = await request(app).post('/api/v1/auth/login').send({
+      identifier: 'priya.nair@mediq.demo',
+      password: 'NewSecurePassword!2',
+    });
+    expect(newLogin.status).toBe(200);
+
+    const invalidCurrent = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${newLogin.body.accessToken}`)
+      .send({
+        currentPassword: 'wrong-password',
+        newPassword: 'AnotherSecurePassword!3',
+      });
+    expect(invalidCurrent.status).toBe(400);
+    expect(invalidCurrent.body.error.code).toBe('INVALID_CURRENT_PASSWORD');
+  });
 });

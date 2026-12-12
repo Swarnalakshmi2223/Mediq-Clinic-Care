@@ -332,6 +332,53 @@ export async function resetPasswordWithOtp(identifier: string, code: string, new
   return { message: 'Password updated successfully. You can now sign in.' };
 }
 
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  ipAddress?: string
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) {
+    throw new AppError(401, 'ACCOUNT_INACTIVE', 'Account is inactive or not found.');
+  }
+
+  if (user.role === 'ADMIN') {
+    throw new AppError(
+      403,
+      'ADMIN_PASSWORD_LOCKED',
+      'Admin password changes are managed by system policy.'
+    );
+  }
+
+  const currentPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!currentPasswordValid) {
+    throw new AppError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect.');
+  }
+
+  if (await bcrypt.compare(newPassword, user.passwordHash)) {
+    throw new AppError(400, 'PASSWORD_UNCHANGED', 'New password must be different from the current password.');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash },
+  });
+
+  await recordAuditEvent({
+    actorUserId: user.id,
+    actorRole: user.role,
+    action: 'PASSWORD_CHANGED',
+    entityType: 'User',
+    entityId: user.id,
+    summary: 'User changed their password from account settings',
+    ipAddress,
+  });
+
+  return { message: 'Password changed successfully.' };
+}
+
 export async function refreshAccessToken(refreshToken: string) {
   let payload: { sub: string; role: UserRole; type: string };
   try {

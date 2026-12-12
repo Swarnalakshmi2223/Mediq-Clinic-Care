@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { AppShell, NavItem } from '@/design-system/components/AppShell';
+import { AppShell } from '@/design-system/components/AppShell';
+import { PATIENT_NAV_ITEMS } from '@/features/navigation/roleNav';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
@@ -50,17 +51,7 @@ interface QueueSnapshot {
   }>;
 }
 
-export const PATIENT_NAV: NavItem[] = [
-  { label: 'Overview', href: '/(app)/patient', icon: 'dashboard' },
-  { label: 'Doctors', href: '/(app)/patient/doctors', icon: 'search' },
-  { label: 'Appointments', href: '/(app)/patient/appointments', icon: 'calendar-month' },
-  { label: 'Live Queue', href: '/(app)/patient/queue', icon: 'groups' },
-  { label: 'Medicines', href: '/(app)/patient/prescriptions', icon: 'medication' },
-  { label: 'Lab Reports', href: '/(app)/patient/labs', icon: 'biotech' },
-  { label: 'Follow-Ups', href: '/(app)/patient/followups', icon: 'event-repeat' },
-  { label: 'Notifications', href: '/(app)/patient/notifications', icon: 'notifications' },
-  { label: 'Settings', href: '/(app)/profile', icon: 'settings' },
-];
+export const PATIENT_NAV = PATIENT_NAV_ITEMS;
 
 const QUEUE_STAGES = [
   { key: 'CONFIRMED', label: 'Booked' },

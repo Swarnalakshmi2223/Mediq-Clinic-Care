@@ -92,13 +92,13 @@ const styles = StyleSheet.create({
   },
   inputBox: {
     minHeight: TOUCH_TARGET_MIN,
-    borderRadius: radii.default,
+    borderRadius: radii.sm,
     backgroundColor: colors.surfaceLowest,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
   },
   inputBoxMultiline: {
     minHeight: 92,

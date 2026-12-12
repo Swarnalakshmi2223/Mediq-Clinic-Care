@@ -10,6 +10,7 @@ import {
   refreshAccessToken,
   registerPatient,
   requestOtpChallenge,
+  changePassword,
   resetPasswordWithOtp,
   sanitizeUser,
   verifyOtpLogin,
@@ -48,6 +49,11 @@ const otpVerifySchema = z.object({
 const resetPasswordSchema = z.object({
   identifier: z.string().min(3),
   code: z.string().length(6),
+  newPassword: z.string().min(8).max(100),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(100),
   newPassword: z.string().min(8).max(100),
 });
 
@@ -107,6 +113,17 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const { identifier, code, newPassword } = resetPasswordSchema.parse(req.body);
     const result = await resetPasswordWithOtp(identifier, code, newPassword);
+    res.json(result);
+  })
+);
+
+authRouter.post(
+  '/change-password',
+  authRateLimiter,
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+    const result = await changePassword(req.user!.id, currentPassword, newPassword, req.ip);
     res.json(result);
   })
 );

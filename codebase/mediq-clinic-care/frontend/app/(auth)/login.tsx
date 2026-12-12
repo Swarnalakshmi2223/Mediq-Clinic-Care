@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, useRouter } from 'expo-router';
-import { colors, radii, shadows, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
+import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-system/tokens';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
@@ -129,7 +129,7 @@ export default function LoginScreen() {
             <View style={styles.heroPanel}>
               <View style={styles.heroTop}>
                 <View style={styles.heroBadge}>
-                  <MaterialIcons name="medical-services" size={20} color={colors.onPrimary} />
+                  <MaterialIcons name="medical-services" size={18} color={colors.primary} />
                   <Text style={styles.heroBadgeText}>MediQ Clinic Platform</Text>
                 </View>
                 <Text style={styles.heroTitle}>
@@ -144,7 +144,7 @@ export default function LoginScreen() {
                 {HIGHLIGHTS.map((item) => (
                   <View key={item.title} style={styles.highlightRow}>
                     <View style={styles.highlightIcon}>
-                      <MaterialIcons name={item.icon} size={18} color="#93C5FD" />
+                      <MaterialIcons name={item.icon} size={18} color="#FFFFFF" />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={styles.highlightTitle}>{item.title}</Text>
@@ -366,7 +366,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
   },
   scrollContent: {
     flexGrow: 1,
@@ -376,21 +376,24 @@ const styles = StyleSheet.create({
   },
   shell: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 460,
   },
   shellWide: {
-    maxWidth: 1020,
+    maxWidth: 1120,
+    minHeight: 640,
     flexDirection: 'row',
-    backgroundColor: colors.surfaceLowest,
-    borderRadius: radii.xl,
+    backgroundColor: '#FFFFFF',
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#DDE7F4',
     overflow: 'hidden',
-    ...shadows.elevated,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 14px 40px -12px rgba(24, 67, 125, 0.18)' } as object)
+      : { elevation: 4 }),
   },
   heroPanel: {
     flex: 1.05,
-    backgroundColor: colors.brandInk,
+    backgroundColor: colors.primary,
     padding: spacing.xl + 8,
     justifyContent: 'space-between',
     gap: spacing.xl,
@@ -403,22 +406,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.brandInkSoft,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radii.full,
   },
   heroBadgeText: {
     ...typography.labelSm,
-    color: '#E2E8F0',
+    color: colors.primary,
   },
   heroTitle: {
     ...typography.displayLgMobile,
-    color: colors.onPrimary,
+    color: '#FFFFFF',
   },
   heroSubtitle: {
     ...typography.bodyMd,
-    color: '#CBD5E1',
+    color: '#EAF2FF',
   },
   highlightList: {
     gap: spacing.md,
@@ -429,29 +434,29 @@ const styles = StyleSheet.create({
     gap: spacing.sm + 4,
   },
   highlightIcon: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: radii.default,
-    backgroundColor: colors.brandInkSoft,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
   },
   highlightTitle: {
     ...typography.labelMd,
-    color: colors.onPrimary,
+    color: '#FFFFFF',
   },
   highlightDesc: {
     ...typography.bodySm,
-    color: '#94A3B8',
+    color: '#EAF2FF',
   },
   card: {
     flex: 1,
-    backgroundColor: colors.surfaceLowest,
+    backgroundColor: '#FFFFFF',
     borderRadius: radii.xl,
     padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
     gap: spacing.md + 4,
   },
   brandBlock: {
@@ -531,10 +536,9 @@ const styles = StyleSheet.create({
   },
   methodTabActive: {
     backgroundColor: colors.surfaceLowest,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 1px 2px rgba(15, 23, 42, 0.06)' } as object)
+      : { elevation: 1 }),
   },
   methodText: {
     ...typography.labelMd,

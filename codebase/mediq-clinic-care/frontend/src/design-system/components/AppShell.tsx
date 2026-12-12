@@ -11,10 +11,9 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
-import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '../tokens';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
+import { colors, radii, spacing, TOUCH_TARGET_MIN } from '../tokens';
 import { ConfirmModal } from './ConfirmModal';
-import { Button } from './Button';
 import { useAuth } from '@/features/auth/AuthContext';
 import { normalizeExpoPath } from '@/lib/dateUtils';
 
@@ -23,6 +22,7 @@ export interface NavItem {
   href: string;
   icon: keyof typeof MaterialIcons.glyphMap;
   badgeCount?: number;
+  section?: string;
 }
 
 interface AppShellProps {
@@ -32,9 +32,32 @@ interface AppShellProps {
   navItems: NavItem[];
   headerTitle: string;
   headerAction?: React.ReactNode;
+  notificationCount?: number;
   sidebarFooter?: React.ReactNode;
   showSignOut?: boolean;
   children: React.ReactNode;
+}
+
+function isNavItemActive(
+  itemHref: string,
+  pathname: string,
+  searchParams: Record<string, string | string[] | undefined>
+): boolean {
+  const [rawPath, rawQuery] = itemHref.split('?');
+  const normalizedTarget = normalizeExpoPath(rawPath);
+  if (pathname !== normalizedTarget) return false;
+
+  if (!rawQuery) {
+    const currentSection = typeof searchParams.section === 'string' ? searchParams.section : '';
+    return !currentSection;
+  }
+
+  const targetParams = new URLSearchParams(rawQuery);
+  for (const [key, val] of targetParams.entries()) {
+    const current = searchParams[key];
+    if (current !== val) return false;
+  }
+  return true;
 }
 
 export function AppShell({
@@ -44,6 +67,7 @@ export function AppShell({
   navItems,
   headerTitle,
   headerAction,
+  notificationCount = 0,
   sidebarFooter,
   showSignOut = true,
   children,
@@ -52,6 +76,7 @@ export function AppShell({
   const isDesktop = width >= 1024;
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useGlobalSearchParams();
   const { signOut } = useAuth();
 
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -60,8 +85,12 @@ export function AppShell({
 
   const navigateTopLevel = (href: string) => {
     setMobileMenuOpen(false);
-    const target = normalizeExpoPath(href);
-    if (pathname === target) return;
+    const [rawPath, rawQuery] = href.split('?');
+    const targetPath = normalizeExpoPath(rawPath);
+    const currentSection = typeof searchParams.section === 'string' ? searchParams.section : '';
+    const targetSection = rawQuery ? new URLSearchParams(rawQuery).get('section') ?? '' : '';
+
+    if (pathname === targetPath && currentSection === targetSection) return;
     router.replace(href as never);
   };
 
@@ -76,53 +105,75 @@ export function AppShell({
     }
   };
 
+  const groupedSections: Array<{ title: string | null; items: NavItem[] }> = [];
+  navItems.forEach((item) => {
+    const sec = item.section ?? null;
+    const existing = groupedSections.find((g) => g.title === sec);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groupedSections.push({ title: sec, items: [item] });
+    }
+  });
+
+  const notificationsItem = navItems.find((item) =>
+    item.label.toLowerCase().includes('notification')
+  );
+
   const renderNavLinks = () => (
-    <View style={styles.navList}>
-      {navItems.map((item) => {
-        const active = pathname === normalizeExpoPath(item.href);
-        return (
-          <Pressable
-            key={item.href}
-            onPress={() => navigateTopLevel(item.href)}
-            style={(state) => {
-              const hovered = (state as { hovered?: boolean }).hovered;
-              return [
-                styles.navItem,
-                active && styles.navItemActive,
-                !active && (hovered || state.pressed) && styles.navItemHover,
-                Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-              ];
-            }}
-            accessibilityRole="link"
-          >
-            <View style={styles.navItemLeft}>
-              <MaterialIcons
-                name={item.icon}
-                size={19}
-                color={active ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                numberOfLines={1}
-                style={[styles.navLabel, active && styles.navLabelActive]}
-              >
-                {item.label}
-              </Text>
-            </View>
-            {item.badgeCount && item.badgeCount > 0 ? (
-              <View style={[styles.badgeCount, active && styles.badgeCountActive]}>
-                <Text
-                  style={[
-                    styles.badgeCountText,
-                    active && styles.badgeCountTextActive,
-                  ]}
+    <View style={styles.navGroupsWrap}>
+      {groupedSections.map((group, gIdx) => (
+        <View key={group.title ?? `grp-${gIdx}`} style={styles.navGroup}>
+          {group.title ? <Text style={styles.navGroupTitle}>{group.title}</Text> : null}
+          <View style={styles.navList}>
+            {group.items.map((item) => {
+              const active = isNavItemActive(item.href, pathname, searchParams);
+              return (
+                <Pressable
+                  key={item.href}
+                  onPress={() => navigateTopLevel(item.href)}
+                  style={(state) => {
+                    const hovered = (state as { hovered?: boolean }).hovered;
+                    return [
+                      styles.navItem,
+                      active && styles.navItemActive,
+                      !active && (hovered || state.pressed) && styles.navItemHover,
+                      Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                    ];
+                  }}
+                  accessibilityRole="link"
                 >
-                  {item.badgeCount}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+                  <View style={styles.navItemLeft}>
+                    <MaterialIcons
+                      name={item.icon}
+                      size={18}
+                      color={active ? colors.primary : colors.sidebarMuted}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.navLabel, active && styles.navLabelActive]}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                  {item.badgeCount && item.badgeCount > 0 ? (
+                    <View style={[styles.badgeCount, active && styles.badgeCountActive]}>
+                      <Text
+                        style={[
+                          styles.badgeCountText,
+                          active && styles.badgeCountTextActive,
+                        ]}
+                      >
+                        {item.badgeCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
     </View>
   );
 
@@ -132,42 +183,71 @@ export function AppShell({
         {isDesktop ? (
           <View style={styles.sidebarOuter}>
             <View style={styles.sidebarInner}>
-              <View style={styles.sidebarTop}>
-                <Pressable
-                  onPress={() => navigateTopLevel(navItems[0]?.href ?? '/')}
-                  style={styles.brandRow}
-                >
-                  <View style={styles.brandMark}>
-                    <MaterialIcons name="medical-services" size={20} color={colors.onPrimary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.brandTitle}>MediQ</Text>
-                    <Text numberOfLines={1} style={styles.brandSub}>
-                      {portalLabel}
-                    </Text>
-                  </View>
-                </Pressable>
+              <Pressable
+                onPress={() => navigateTopLevel(navItems[0]?.href ?? '/')}
+                style={styles.brandRow}
+              >
+                <View style={styles.brandMark}>
+                  <MaterialIcons name="medical-services" size={20} color={colors.onPrimary} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.brandTitle}>MediQ</Text>
+                  <Text numberOfLines={1} style={styles.brandSub}>
+                    {portalLabel}
+                  </Text>
+                </View>
+              </Pressable>
 
-                <ScrollView
-                  style={styles.sidebarScroll}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {renderNavLinks()}
-                </ScrollView>
-              </View>
+              <ScrollView
+                style={styles.sidebarScroll}
+                contentContainerStyle={styles.sidebarScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {renderNavLinks()}
+              </ScrollView>
 
               <View style={styles.sidebarBottom}>
+                <Pressable
+                  onPress={() => navigateTopLevel('/(app)/profile')}
+                  style={({ pressed }) => [
+                    styles.sidebarUserCard,
+                    pressed && styles.sidebarUserCardPressed,
+                    Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open profile and settings"
+                >
+                  <View style={styles.sidebarAvatar}>
+                    <Text style={styles.sidebarAvatarText}>
+                      {userName.trim().charAt(0).toUpperCase() || 'M'}
+                    </Text>
+                  </View>
+                  <View style={styles.sidebarUserCopy}>
+                    <Text numberOfLines={1} style={styles.sidebarUserName}>{userName}</Text>
+                    <Text numberOfLines={1} style={styles.sidebarUserMeta}>{userMeta ?? portalLabel}</Text>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={18} color={colors.sidebarMuted} />
+                </Pressable>
                 {sidebarFooter ? (
                   <View style={styles.sidebarFooter}>{sidebarFooter}</View>
                 ) : null}
                 {showSignOut ? (
-                  <Button
-                    label="Sign Out"
-                    variant="secondary"
-                    size="sm"
-                    icon="logout"
+                  <Pressable
                     onPress={() => setLogoutModalOpen(true)}
-                  />
+                    style={(state) => {
+                      const hovered = (state as { hovered?: boolean }).hovered;
+                      return [
+                        styles.signOutBtn,
+                        (hovered || state.pressed) && styles.signOutBtnHover,
+                        Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                      ];
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Sign Out"
+                  >
+                  <MaterialIcons name="logout" size={18} color={colors.error} />
+                    <Text style={styles.signOutText}>Log Out</Text>
+                  </Pressable>
                 ) : null}
               </View>
             </View>
@@ -183,7 +263,7 @@ export function AppShell({
                   accessibilityLabel="Open Navigation Menu"
                   style={styles.iconActionBtn}
                 >
-                  <MaterialIcons name="menu" size={22} color={colors.textPrimary} />
+                  <MaterialIcons name="menu" size={22} color="#0F172A" />
                 </Pressable>
               ) : null}
               <View style={styles.titleStack}>
@@ -192,28 +272,71 @@ export function AppShell({
                 </Text>
                 {isDesktop ? (
                   <Text numberOfLines={1} style={styles.topBarCrumb}>
-                    MediQ Clinical Platform • {portalLabel}
+                    MediQ Care • {portalLabel}
                   </Text>
                 ) : null}
               </View>
             </View>
 
             <View style={styles.topBarRight}>
+              {notificationsItem ? (
+                <Pressable
+                  onPress={() => navigateTopLevel(notificationsItem.href)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    notificationCount > 0
+                      ? `Open notifications, ${notificationCount} unread`
+                      : 'Open notifications'
+                  }
+                  style={({ pressed }) => [
+                    styles.notificationAction,
+                    pressed && styles.notificationActionPressed,
+                    Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                  ]}
+                >
+                  <MaterialIcons
+                    name={notificationCount > 0 ? 'notifications-active' : 'notifications-none'}
+                    size={20}
+                    color={notificationCount > 0 ? colors.primary : colors.textSecondary}
+                  />
+                  {notificationCount > 0 ? (
+                    <View style={styles.notificationCount}>
+                      <Text style={styles.notificationCountText}>
+                        {notificationCount > 99 ? '99+' : notificationCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              ) : null}
+              {isDesktop ? (
+                <Pressable
+                  onPress={() => navigateTopLevel('/(app)/profile')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open settings"
+                  style={({ pressed }) => [
+                    styles.iconActionBtn,
+                    pressed && styles.iconActionBtnPressed,
+                    Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                  ]}
+                >
+                  <MaterialIcons name="settings" size={19} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
               {isDesktop ? headerAction : null}
               {!isDesktop && showSignOut ? (
                 <Pressable
                   onPress={() => setLogoutModalOpen(true)}
-                  accessibilityLabel="Sign Out"
+                  accessibilityLabel="Log Out"
                   style={styles.iconActionBtn}
                 >
-                  <MaterialIcons name="logout" size={19} color={colors.textSecondary} />
+                <MaterialIcons name="logout" size={19} color={colors.error} />
                 </Pressable>
               ) : null}
               <Pressable
                 onPress={() => navigateTopLevel('/(app)/profile')}
                 style={({ pressed }) => [
                   styles.userPill,
-                  pressed && { backgroundColor: colors.surfaceHover },
+                  pressed && { backgroundColor: '#F1F5F9' },
                   Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
                 ]}
                 accessibilityLabel="Open Profile & Settings"
@@ -234,6 +357,9 @@ export function AppShell({
                       </Text>
                     ) : null}
                   </View>
+                ) : null}
+                {isDesktop ? (
+                  <MaterialIcons name="keyboard-arrow-down" size={18} color="#64748B" />
                 ) : null}
               </Pressable>
             </View>
@@ -257,7 +383,7 @@ export function AppShell({
           {!isDesktop ? (
             <View style={styles.bottomNav}>
               {navItems.slice(0, 4).map((item) => {
-                const active = pathname === normalizeExpoPath(item.href);
+                const active = isNavItemActive(item.href, pathname, searchParams);
                 return (
                   <Pressable
                     key={item.href}
@@ -268,7 +394,7 @@ export function AppShell({
                     <MaterialIcons
                       name={item.icon}
                       size={21}
-                      color={active ? colors.primary : colors.textSecondary}
+                      color={active ? colors.primary : '#64748B'}
                     />
                     <Text
                       numberOfLines={1}
@@ -288,7 +414,7 @@ export function AppShell({
                   style={styles.bottomNavItem}
                   accessibilityRole="button"
                 >
-                  <MaterialIcons name="apps" size={21} color={colors.textSecondary} />
+                  <MaterialIcons name="apps" size={21} color="#64748B" />
                   <Text numberOfLines={1} style={styles.bottomNavLabel}>
                     More
                   </Text>
@@ -299,7 +425,7 @@ export function AppShell({
         </View>
       </View>
 
-      {/* Mobile Full Navigation Drawer */}
+      {/* Mobile Drawer */}
       <Modal
         visible={mobileMenuOpen}
         transparent
@@ -330,15 +456,16 @@ export function AppShell({
             <ScrollView style={{ flex: 1 }}>{renderNavLinks()}</ScrollView>
 
             {showSignOut ? (
-              <Button
-                label="Sign Out"
-                variant="secondary"
-                icon="logout"
+              <Pressable
                 onPress={() => {
                   setMobileMenuOpen(false);
                   setLogoutModalOpen(true);
                 }}
-              />
+                style={styles.signOutBtn}
+              >
+                <MaterialIcons name="logout" size={18} color="#DC2626" />
+                <Text style={styles.signOutText}>Log Out</Text>
+              </Pressable>
             ) : null}
           </Pressable>
         </Pressable>
@@ -347,7 +474,7 @@ export function AppShell({
       <ConfirmModal
         visible={logoutModalOpen}
         title="Sign out of MediQ?"
-        message="Do you want to log out of your current clinic session? Click Cancel to stay on this page."
+        message="Do you want to end your current clinic session? Click Cancel to stay right where you are."
         confirmLabel="Log Out"
         cancelLabel="Cancel"
         tone="danger"
@@ -362,84 +489,108 @@ export function AppShell({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
+    ...(Platform.OS === 'web'
+      ? ({ height: '100vh', maxHeight: '100vh', overflow: 'hidden' } as object)
+      : {}),
   },
   container: {
     flex: 1,
+    minHeight: 0,
     flexDirection: 'column',
   },
   containerDesktop: {
     flexDirection: 'row',
   },
   sidebarOuter: {
-    width: 256,
-    backgroundColor: colors.surfaceLowest,
+    width: 268,
+    backgroundColor: colors.sidebarBg,
     borderRightWidth: 1,
-    borderRightColor: colors.border,
+    borderRightColor: colors.sidebarBorder,
+    ...(Platform.OS === 'web'
+      ? ({ height: '100vh', maxHeight: '100vh', flexShrink: 0 } as object)
+      : {}),
   },
   sidebarInner: {
     flex: 1,
-    width: 256,
-    backgroundColor: colors.surfaceLowest,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md + 4,
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  sidebarTop: {
-    flex: 1,
     minHeight: 0,
-    gap: spacing.md + 4,
-  },
-  sidebarScroll: {
-    flex: 1,
-  },
-  sidebarBottom: {
+    width: 268,
+    backgroundColor: colors.sidebarBg,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md + 4,
+    paddingBottom: spacing.md,
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.md,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2,
-    paddingHorizontal: spacing.xs,
+    gap: 10,
+    paddingHorizontal: 6,
+    paddingBottom: spacing.sm,
+    flexShrink: 0,
   },
   brandMark: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.md,
+    width: 36,
+    height: 36,
+    borderRadius: radii.default,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandTitle: {
-    ...typography.headlineSm,
-    color: colors.textPrimary,
-  },
-  brandSub: {
-    ...typography.labelSm,
+    fontSize: 17,
+    fontWeight: '700',
     color: colors.primary,
   },
-  navList: {
+  brandSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.sidebarMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.35,
+  },
+  sidebarScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
+  sidebarScrollContent: {
+    paddingVertical: spacing.xs,
+  },
+  navGroupsWrap: {
+    gap: spacing.md,
+  },
+  navGroup: {
     gap: 4,
   },
+  navGroupTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: colors.sidebarMuted,
+    paddingHorizontal: 10,
+    marginBottom: 2,
+  },
+  navList: {
+    gap: 2,
+  },
   navItem: {
-    minHeight: 42,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 10,
     borderRadius: radii.default,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderLeftWidth: 3,
+    borderLeftColor: 'transparent',
   },
   navItemHover: {
-    backgroundColor: colors.surfaceHover,
+    backgroundColor: colors.sidebarHover,
   },
   navItemActive: {
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.infoBorder,
+    backgroundColor: colors.sidebarActiveBg,
+    borderLeftColor: colors.primary,
   },
   navItemLeft: {
     flex: 1,
@@ -449,19 +600,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   navLabel: {
-    ...typography.labelMd,
-    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.sidebarText,
   },
   navLabelActive: {
     color: colors.primary,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   badgeCount: {
-    minWidth: 22,
-    height: 22,
+    minWidth: 20,
+    height: 20,
     paddingHorizontal: 6,
     borderRadius: radii.full,
-    backgroundColor: colors.primary,
+    backgroundColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -469,27 +621,101 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   badgeCountText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: colors.onPrimary,
+    color: '#334155',
   },
   badgeCountTextActive: {
-    color: colors.onPrimary,
+    color: '#FFFFFF',
+  },
+  sidebarBottom: {
+    flexShrink: 0,
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.sidebarBorder,
+    paddingTop: spacing.sm + 4,
+  },
+  sidebarUserCard: {
+    minHeight: 58,
+    borderRadius: radii.md,
+    backgroundColor: '#F1F6FF',
+    borderWidth: 1,
+    borderColor: '#DCE8FA',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  sidebarUserCardPressed: {
+    backgroundColor: '#E7F0FF',
+  },
+  sidebarAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: radii.full,
+    backgroundColor: '#DCEBFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sidebarAvatarText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  sidebarUserCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  sidebarUserName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textInk,
+  },
+  sidebarUserMeta: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.sidebarMuted,
+    textTransform: 'uppercase',
   },
   sidebarFooter: {
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radii.md,
-    padding: 12,
+    backgroundColor: colors.sidebarSurface,
+    borderRadius: radii.default,
+    padding: 10,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.sidebarBorder,
+  },
+  signOutBtn: {
+    minHeight: 40,
+    borderRadius: radii.default,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  signOutBtnHover: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FCA5A5',
+  },
+  signOutText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#DC2626',
   },
   workspace: {
     flex: 1,
     minWidth: 0,
+    minHeight: 0,
+    backgroundColor: colors.canvas,
   },
   topBar: {
     height: 68,
-    backgroundColor: colors.surfaceLowest,
+    flexShrink: 0,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     paddingHorizontal: spacing.lg,
@@ -510,12 +736,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   topBarTitle: {
-    ...typography.headlineSm,
-    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0F172A',
   },
   topBarCrumb: {
     fontSize: 12,
-    color: colors.outline,
+    color: '#64748B',
     fontWeight: '500',
   },
   topBarRight: {
@@ -524,55 +751,94 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     flexShrink: 0,
   },
-  iconActionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.default,
+  notificationAction: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.full,
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  notificationActionPressed: {
+    backgroundColor: colors.surfaceHover,
+  },
+  notificationCount: {
+    position: 'absolute',
+    right: -2,
+    top: -3,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: radii.full,
+    backgroundColor: colors.error,
+    borderWidth: 2,
+    borderColor: colors.surfaceLowest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notificationCountText: {
+    fontSize: 9,
+    lineHeight: 12,
+    fontWeight: '800',
+    color: colors.onError,
+  },
+  iconActionBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.default,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconActionBtnPressed: {
+    backgroundColor: '#EAF2FF',
+    borderColor: '#C9DCF8',
   },
   userPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: 6,
+    gap: 8,
+    paddingLeft: 5,
     paddingRight: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radii.full,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
   },
   userTextCol: {
-    maxWidth: 180,
+    maxWidth: 170,
   },
   avatarCircle: {
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     borderRadius: radii.full,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.infoBorder,
   },
   avatarInitial: {
-    ...typography.labelMd,
-    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   userName: {
-    ...typography.labelSm,
-    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
   },
   userMeta: {
-    fontSize: 12,
-    color: colors.textSecondary,
+    fontSize: 11,
+    color: '#64748B',
   },
   scroll: {
     flex: 1,
+    minHeight: 0,
   },
   content: {
     paddingHorizontal: spacing.lg + 4,
@@ -591,14 +857,15 @@ const styles = StyleSheet.create({
   },
   innerMax: {
     width: '100%',
-    maxWidth: 1220,
+    maxWidth: 1240,
     gap: spacing.lg,
   },
   bottomNav: {
-    height: 64,
-    backgroundColor: colors.surfaceLowest,
+    height: 62,
+    flexShrink: 0,
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -613,21 +880,22 @@ const styles = StyleSheet.create({
   },
   bottomNavLabel: {
     fontSize: 11,
-    color: colors.textSecondary,
+    color: '#64748B',
   },
   drawerBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
     flexDirection: 'row',
+    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(3px)' } as object) : {}),
   },
   drawerPanel: {
     width: 280,
     height: '100%',
-    backgroundColor: colors.surfaceLowest,
+    backgroundColor: colors.sidebarBg,
     padding: spacing.md,
     gap: spacing.md,
     borderRightWidth: 1,
-    borderRightColor: colors.border,
+    borderRightColor: colors.sidebarBorder,
   },
   drawerHeader: {
     flexDirection: 'row',
@@ -635,6 +903,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.sidebarBorder,
   },
 });

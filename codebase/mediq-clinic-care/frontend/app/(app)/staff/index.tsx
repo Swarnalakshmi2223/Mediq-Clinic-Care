@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { AppShell, NavItem } from '@/design-system/components/AppShell';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import {
+  FocusBanner,
   InfoBanner,
   PageHeader,
   ResponsiveGrid,
-  SectionTabs,
   SplitRow,
+  StatCard,
 } from '@/design-system/components/Layout';
 import {
   EmptyState,
@@ -22,6 +23,8 @@ import {
 } from '@/design-system/components/StateViews';
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
+import { STAFF_NAV_ITEMS } from '@/features/navigation/roleNav';
+import { useUnreadNotifications } from '@/features/notifications/useUnreadNotifications';
 import { API_BASE_URL, apiRequest, ApiError, getStoredToken } from '@/lib/api';
 import { useMediQSocket } from '@/lib/useMediQSocket';
 import { formatClinicTime, getUpcomingClinicDates } from '@/lib/dateUtils';
@@ -72,11 +75,21 @@ interface SlotOption {
   available: boolean;
 }
 
+type StaffSection = 'overview' | 'arrivals' | 'walkin' | 'labs' | 'delays';
+
 export default function StaffDashboardScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const unreadNotificationCount = useUnreadNotifications();
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const activeSection: StaffSection =
+    section === 'arrivals' ||
+    section === 'walkin' ||
+    section === 'labs' ||
+    section === 'delays'
+      ? section
+      : 'overview';
 
-  const [activeTab, setActiveTab] = useState<'desk' | 'labs' | 'delays'>('desk');
   const [doctors, setDoctors] = useState<DoctorAvailabilityItem[]>([]);
   const [directoryDoctors, setDirectoryDoctors] = useState<DoctorAvailabilityItem[]>([]);
   const [patients, setPatients] = useState<PatientSummary[]>([]);
@@ -86,13 +99,11 @@ export default function StaffDashboardScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [showRegister, setShowRegister] = useState(false);
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regPassword, setRegPassword] = useState('MediQDemo!2026');
 
-  const [showWalkIn, setShowWalkIn] = useState(false);
   const [walkPatientId, setWalkPatientId] = useState('');
   const [walkDoctorId, setWalkDoctorId] = useState('');
   const [walkReason, setWalkReason] = useState('Walk-in consultation');
@@ -158,11 +169,6 @@ export default function StaffDashboardScreen() {
     );
   }
 
-  const navItems: NavItem[] = [
-    { label: 'Front & Lab Desk', href: '/(app)/staff', icon: 'dashboard' },
-    { label: 'Settings', href: '/(app)/profile', icon: 'settings' },
-  ];
-
   const handleCheckIn = async (appointmentId: string) => {
     setError(null);
     try {
@@ -197,7 +203,6 @@ export default function StaffDashboardScreen() {
           password: regPassword,
         }),
       });
-      setShowRegister(false);
       setRegName('');
       setRegEmail('');
       setRegPhone('');
@@ -231,7 +236,6 @@ export default function StaffDashboardScreen() {
           }),
         }
       );
-      setShowWalkIn(false);
       setNotice(
         `Walk-in checked in with token ${res.appointment.queueToken?.tokenCode ?? ''}.`
       );
@@ -343,10 +347,14 @@ export default function StaffDashboardScreen() {
   const checkedInCount = appointments.filter((a) =>
     ['CHECKED_IN', 'WAITING', 'IN_CONSULTATION'].includes(a.status)
   ).length;
+  const chronologicalAppointments = [...appointments].sort(
+    (a, b) => Date.parse(a.scheduledStart) - Date.parse(b.scheduledStart)
+  );
+  const confirmedArrivals = chronologicalAppointments.filter((a) => a.status === 'CONFIRMED');
   const pendingLabs = labRequests.filter(
     (l) => l.status !== 'READY' && l.status !== 'CANCELLED'
   );
-  const delayedAppts = appointments.filter(
+  const delayedAppts = chronologicalAppointments.filter(
     (a) =>
       (a.delayMinutes > 0 || a.status === 'RESCHEDULE_REQUESTED') &&
       a.status !== 'CANCELLED' &&
@@ -354,25 +362,137 @@ export default function StaffDashboardScreen() {
   );
   const selectedLab = labRequests.find((l) => l.id === selectedLabId) ?? null;
 
+  const navItems = STAFF_NAV_ITEMS.map((item) => {
+    if (item.href === '/(app)/staff?section=arrivals') {
+      return { ...item, badgeCount: confirmedArrivals.length };
+    }
+    if (item.href === '/(app)/staff?section=labs') {
+      return { ...item, badgeCount: pendingLabs.length };
+    }
+    if (item.href === '/(app)/staff?section=delays') {
+      return { ...item, badgeCount: delayedAppts.length };
+    }
+    return item;
+  });
+
+  const sectionMeta: Record<StaffSection, { header: string; title: string; subtitle: string }> = {
+    overview: {
+      header: 'Dashboard',
+      title: 'Clinic Dashboard & Operations',
+      subtitle: 'Live summary of arriving patients, checked-in queue count, pending labs, and doctor availability.',
+    },
+    arrivals: {
+      header: 'Arrivals & Check-In',
+      title: 'Arrivals & Queue Token Management',
+      subtitle: 'Check in scheduled patients or mark no-shows to keep clinic wait times accurate.',
+    },
+    walkin: {
+      header: 'Walk-In & Registration',
+      title: 'Patient Registration & Walk-In Token Issuer',
+      subtitle: 'Register new patients at the front desk and immediately issue live walk-in queue tokens.',
+    },
+    labs: {
+      header: 'Lab Processing Desk',
+      title: 'Laboratory Sample Tracking & Report Upload',
+      subtitle: 'Update sample stages, enter measured biomarker values, and publish reports to patients.',
+    },
+    delays: {
+      header: 'Doctor Delays',
+      title: 'Doctor Availability & Reschedule Assistance',
+      subtitle: 'Monitor active doctor breaks/emergencies and assist delayed patients with rescheduling.',
+    },
+  };
+
+  const currentMeta = sectionMeta[activeSection];
+
+  const renderArrivalsCard = (limit?: number) => {
+    const list = limit ? chronologicalAppointments.slice(0, limit) : chronologicalAppointments;
+    return (
+      <Card fullHeight>
+        <View style={styles.rowBetween}>
+          <Text style={styles.sectionTitle}>Arrivals & Queue Check-In ({appointments.length})</Text>
+          {limit ? (
+            <Button
+              label="View All"
+              variant="tertiary"
+              size="sm"
+              onPress={() => router.replace('/(app)/staff?section=arrivals' as never)}
+            />
+          ) : null}
+        </View>
+        {list.length === 0 ? (
+          <EmptyState
+            icon="calendar-today"
+            title="No appointments scheduled"
+            description="Patient bookings and walk-ins appear here for check-in."
+          />
+        ) : (
+          <View style={{ gap: spacing.sm }}>
+            {list.map((a) => (
+              <View key={a.id} style={styles.listRow}>
+                <View style={styles.tokenPill}>
+                  <Text style={styles.tokenText}>{a.queueToken?.tokenCode ?? '—'}</Text>
+                </View>
+                <View style={styles.flexOne}>
+                  <Text numberOfLines={1} style={styles.itemTitle}>
+                    {a.patient.user.fullName} ({a.patient.mrn})
+                  </Text>
+                  <Text numberOfLines={1} style={styles.sub}>
+                    {a.doctor.user.fullName} • {a.serviceDate} {formatClinicTime(a.scheduledStart)}
+                  </Text>
+                </View>
+                <StatusBadge
+                  label={a.status.replace('_', ' ')}
+                  tone={
+                    a.status === 'CONFIRMED'
+                      ? 'info'
+                      : a.status === 'COMPLETED'
+                        ? 'success'
+                        : 'neutral'
+                  }
+                  icon="event-available"
+                />
+                {a.status === 'CONFIRMED' ? (
+                  <View style={styles.row}>
+                    <Button label="Check In" size="sm" onPress={() => void handleCheckIn(a.id)} />
+                    <Button
+                      label="No-Show"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => void handleNoShow(a.id)}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <AppShell
       portalLabel="Clinic Staff"
       userName={user.fullName}
       userMeta={user.staffProfile?.deskName}
       navItems={navItems}
-      headerTitle="Clinic Staff Desk"
+      headerTitle={currentMeta.header}
+      notificationCount={unreadNotificationCount}
       sidebarFooter={
-        <View style={{ gap: 2 }}>
-          <Text style={styles.footTitle}>{user.staffProfile?.deskName ?? 'Front Desk & Lab'}</Text>
-          <Text style={styles.sub}>{pendingLabs.length} lab requests pending</Text>
+        <View style={{ gap: 4 }}>
+          <Text style={styles.footTitle}>{user.staffProfile?.deskName ?? 'Front & Lab Desk'}</Text>
+          <Text style={styles.footSub}>
+            {confirmedArrivals.length} to check in • {pendingLabs.length} pending labs
+          </Text>
         </View>
       }
     >
       {!connected ? <OfflineBanner onRetry={retryConnection} /> : null}
 
       <PageHeader
-        title="Check-In, Walk-Ins & Lab Desk"
-        subtitle="Manage patient arrivals, walk-in tokens, doctor delay assistance, and diagnostic lab uploads."
+        title={currentMeta.title}
+        subtitle={currentMeta.subtitle}
         badge={
           <StatusBadge
             label={connected ? 'Live Desk Synced' : 'Offline'}
@@ -383,27 +503,60 @@ export default function StaffDashboardScreen() {
         actions={
           <View style={styles.row}>
             <Button
-              label={showRegister ? 'Close Registration' : 'Register Patient'}
+              label="Walk-In & Register"
               variant="secondary"
               size="sm"
               icon="person-add"
-              onPress={() => {
-                setShowRegister((s) => !s);
-                setShowWalkIn(false);
-              }}
+              onPress={() => router.replace('/(app)/staff?section=walkin' as never)}
             />
             <Button
-              label={showWalkIn ? 'Close Walk-In' : 'Book Walk-In'}
+              label="Refresh"
+              variant="secondary"
               size="sm"
-              icon="add-circle-outline"
-              onPress={() => {
-                setShowWalkIn((s) => !s);
-                setShowRegister(false);
-              }}
+              icon="refresh"
+              onPress={loadDesk}
             />
           </View>
         }
       />
+
+      {!loading && activeSection === 'overview' ? (
+        <FocusBanner
+          icon={delayedAppts.length ? 'warning-amber' : confirmedArrivals.length ? 'how-to-reg' : 'check-circle'}
+          eyebrow={delayedAppts.length ? 'Action needed' : confirmedArrivals.length ? 'Next up' : 'Desk status'}
+          title={
+            delayedAppts.length
+              ? `${delayedAppts.length} patient${delayedAppts.length === 1 ? '' : 's'} need delay support`
+              : confirmedArrivals.length
+                ? `${confirmedArrivals.length} arrival${confirmedArrivals.length === 1 ? '' : 's'} ready for check-in`
+                : 'Desk is clear'
+          }
+          detail={
+            delayedAppts.length
+              ? 'Open Doctor Delays to help patients choose a reschedule or continue-waiting path.'
+              : confirmedArrivals.length
+                ? 'Start check-in to keep queue tokens and waiting estimates accurate.'
+                : `${pendingLabs.length} lab item${pendingLabs.length === 1 ? '' : 's'} still need processing.`
+          }
+          tone={delayedAppts.length ? 'warning' : confirmedArrivals.length ? 'primary' : 'success'}
+          action={
+            <Button
+              label={delayedAppts.length ? 'Review delays' : confirmedArrivals.length ? 'Open arrivals' : 'Open labs'}
+              variant={delayedAppts.length ? 'warning' : 'primary'}
+              size="sm"
+              onPress={() =>
+                router.replace(
+                  (delayedAppts.length
+                    ? '/(app)/staff?section=delays'
+                    : confirmedArrivals.length
+                      ? '/(app)/staff?section=arrivals'
+                      : '/(app)/staff?section=labs') as never
+                )
+              }
+            />
+          }
+        />
+      ) : null}
 
       {loading ? <LoadingState message="Syncing front desk & lab operations..." /> : null}
       {error ? <ErrorState description={error} onRetry={loadDesk} /> : null}
@@ -411,183 +564,320 @@ export default function StaffDashboardScreen() {
         <InfoBanner tone="info" message={notice} onDismiss={() => setNotice(null)} />
       ) : null}
 
-      {showRegister ? (
-        <Card>
-          <Text style={styles.sectionTitle}>Front-Desk Patient Registration</Text>
-          <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1}>
-            <TextField label="Full Name" value={regName} onChangeText={setRegName} />
-            <TextField label="Email" value={regEmail} onChangeText={setRegEmail} />
-            <TextField label="Phone" value={regPhone} onChangeText={setRegPhone} />
-            <TextField
-              label="Temporary Password"
-              value={regPassword}
-              onChangeText={setRegPassword}
+      {/* OVERVIEW SECTION */}
+      {!loading && activeSection === 'overview' ? (
+        <>
+          <ResponsiveGrid columnsDesktop={4} columnsTablet={2} columnsMobile={2}>
+            <StatCard
+              label="Total Appointments"
+              value={appointments.length}
+              sublabel={`${confirmedArrivals.length} waiting arrival`}
+              icon="calendar-month"
+              tone="primary"
+            />
+            <StatCard
+              label="Checked In"
+              value={checkedInCount}
+              sublabel="In waiting or consulting"
+              icon="how-to-reg"
+              tone="teal"
+            />
+            <StatCard
+              label="Pending Lab Tests"
+              value={pendingLabs.length}
+              sublabel={`${labRequests.length} total lab orders`}
+              icon="biotech"
+              tone={pendingLabs.length > 0 ? 'warning' : 'success'}
+            />
+            <StatCard
+              label="Delayed / Reschedules"
+              value={delayedAppts.length}
+              sublabel="Affected patient slots"
+              icon="schedule"
+              tone={delayedAppts.length > 0 ? 'error' : 'success'}
             />
           </ResponsiveGrid>
-          <View style={styles.row}>
-            <Button
-              label="Create Patient Account"
-              size="sm"
-              onPress={() => void handleRegisterPatient()}
-            />
-            <Button
-              label="Cancel"
-              variant="secondary"
-              size="sm"
-              onPress={() => setShowRegister(false)}
-            />
-          </View>
-        </Card>
-      ) : null}
 
-      {showWalkIn ? (
-        <Card>
-          <Text style={styles.sectionTitle}>Book Walk-In Appointment & Issue Token</Text>
-          <View style={{ gap: spacing.sm }}>
-            <Text style={styles.label}>Select Patient</Text>
-            <View style={styles.row}>
-              {patients.slice(0, 6).map((p) => (
-                <Pressable
-                  key={p.id}
-                  onPress={() => setWalkPatientId(p.id)}
-                  style={[
-                    styles.chip,
-                    walkPatientId === p.id && styles.chipActive,
-                    Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      walkPatientId === p.id && { color: colors.onPrimary },
-                    ]}
-                  >
-                    {p.user.fullName} ({p.mrn})
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <View style={{ gap: spacing.sm }}>
-            <Text style={styles.label}>Select Doctor</Text>
-            <View style={styles.row}>
-              {directoryDoctors.map((d) => (
-                <Pressable
-                  key={d.id}
-                  onPress={() => setWalkDoctorId(d.id)}
-                  style={[
-                    styles.chip,
-                    walkDoctorId === d.id && styles.chipActive,
-                    Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      walkDoctorId === d.id && { color: colors.onPrimary },
-                    ]}
-                  >
-                    {d.user.fullName}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          <TextField label="Visit Reason" value={walkReason} onChangeText={setWalkReason} />
-          <View style={styles.row}>
-            <Button
-              label="Confirm Walk-In & Issue Token"
-              size="sm"
-              onPress={() => void handleBookWalkIn()}
-            />
-            <Button
-              label="Cancel"
-              variant="secondary"
-              size="sm"
-              onPress={() => setShowWalkIn(false)}
-            />
-          </View>
-        </Card>
-      ) : null}
-
-      {/* Symmetrical 4 Staff KPIs */}
-      <ResponsiveGrid columnsDesktop={4} columnsTablet={2} columnsMobile={2}>
-        <Card padding="md" fullHeight>
-          <Text style={styles.label}>Total Appointments</Text>
-          <Text style={styles.kpiVal}>{appointments.length}</Text>
-        </Card>
-        <Card padding="md" fullHeight>
-          <Text style={styles.label}>Checked In</Text>
-          <Text style={[styles.kpiVal, { color: colors.primary }]}>{checkedInCount}</Text>
-        </Card>
-        <Card padding="md" fullHeight>
-          <Text style={styles.label}>Pending Lab Tests</Text>
-          <Text style={styles.kpiVal}>{pendingLabs.length}</Text>
-        </Card>
-        <Card padding="md" fullHeight>
-          <Text style={styles.label}>Delayed / Reschedule</Text>
-          <Text style={[styles.kpiVal, { color: colors.warning }]}>{delayedAppts.length}</Text>
-        </Card>
-      </ResponsiveGrid>
-
-      <SectionTabs
-        value={activeTab}
-        onChange={setActiveTab}
-        items={[
-          { id: 'desk', label: 'Arrivals & Queue', icon: 'groups', badgeCount: appointments.length },
-          { id: 'labs', label: 'Lab Processing Desk', icon: 'biotech', badgeCount: pendingLabs.length },
-          { id: 'delays', label: 'Doctor Monitor & Delays', icon: 'schedule', badgeCount: delayedAppts.length },
-        ]}
-      />
-
-      {activeTab === 'desk' ? (
-        <Card>
-          <Text style={styles.sectionTitle}>Arrivals & Queue Token Check-In</Text>
-          {appointments.length === 0 ? (
-            <EmptyState
-              icon="calendar-today"
-              title="No appointments scheduled"
-              description="Patient bookings and walk-ins appear here for check-in."
-            />
-          ) : (
-            <View style={{ gap: spacing.sm }}>
-              {appointments.map((a) => (
-                <View key={a.id} style={styles.listRow}>
-                  <View style={styles.tokenPill}>
-                    <Text style={styles.tokenText}>{a.queueToken?.tokenCode ?? '—'}</Text>
-                  </View>
-                  <View style={styles.flexOne}>
-                    <Text numberOfLines={1} style={styles.itemTitle}>
-                      {a.patient.user.fullName} ({a.patient.mrn})
-                    </Text>
-                    <Text numberOfLines={1} style={styles.sub}>
-                      {a.doctor.user.fullName} • {a.serviceDate} {formatClinicTime(a.scheduledStart)}
-                    </Text>
-                  </View>
-                  <StatusBadge
-                    label={a.status.replace('_', ' ')}
-                    tone={a.status === 'CONFIRMED' ? 'info' : a.status === 'COMPLETED' ? 'success' : 'neutral'}
-                    icon="event-available"
+          <SplitRow
+            leftWeight={7}
+            rightWeight={5}
+            left={renderArrivalsCard(6)}
+            right={
+              <Card fullHeight>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.sectionTitle}>Doctor Live Status</Text>
+                  <Button
+                    label="Delays Desk"
+                    variant="tertiary"
+                    size="sm"
+                    onPress={() => router.replace('/(app)/staff?section=delays' as never)}
                   />
-                  {a.status === 'CONFIRMED' ? (
-                    <View style={styles.row}>
-                      <Button label="Check In" size="sm" onPress={() => void handleCheckIn(a.id)} />
-                      <Button
-                        label="No-Show"
-                        variant="secondary"
-                        size="sm"
-                        onPress={() => void handleNoShow(a.id)}
+                </View>
+                <View style={{ gap: spacing.sm }}>
+                  {doctors.map((d) => (
+                    <View key={d.id} style={styles.listRow}>
+                      <View style={styles.flexOne}>
+                        <Text numberOfLines={1} style={styles.itemTitle}>
+                          {d.user.fullName}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.sub}>
+                          {d.roomNumber} {d.currentBreakNote ? `• ${d.currentBreakNote}` : ''}
+                        </Text>
+                      </View>
+                      <StatusBadge
+                        label={d.availabilityStatus.replace('_', ' ')}
+                        tone={
+                          d.availabilityStatus === 'AVAILABLE'
+                            ? 'success'
+                            : d.availabilityStatus === 'ON_BREAK'
+                              ? 'warning'
+                              : d.availabilityStatus === 'UNAVAILABLE'
+                                ? 'error'
+                                : 'info'
+                        }
+                        icon="circle"
+                      />
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.labQuickBox}>
+                  <Text style={styles.itemTitle}>Lab Queue Summary</Text>
+                  <Text style={styles.sub}>
+                    {pendingLabs.length} lab request(s) currently awaiting sample collection or upload.
+                  </Text>
+                  <Button
+                    label="Open Lab Processing Desk"
+                    variant="secondary"
+                    size="sm"
+                    icon="biotech"
+                    onPress={() => router.replace('/(app)/staff?section=labs' as never)}
+                  />
+                </View>
+              </Card>
+            }
+          />
+        </>
+      ) : null}
+
+      {/* ARRIVALS SECTION */}
+      {!loading && activeSection === 'arrivals' ? renderArrivalsCard() : null}
+
+      {/* WALK-IN & REGISTRATION SECTION */}
+      {!loading && activeSection === 'walkin' ? (
+        <SplitRow
+          leftWeight={6}
+          rightWeight={6}
+          left={
+            <Card fullHeight style={{ justifyContent: 'space-between' }}>
+              <View style={{ gap: spacing.md }}>
+                <Text style={styles.sectionTitle}>Register New Patient</Text>
+                <TextField label="Full Name" value={regName} onChangeText={setRegName} placeholder="Rohan Verma" />
+                <TextField label="Email Address" value={regEmail} onChangeText={setRegEmail} placeholder="rohan@email.com" />
+                <TextField label="Phone Number" value={regPhone} onChangeText={setRegPhone} placeholder="+91 98765 00000" />
+                <TextField
+                  label="Temporary Password"
+                  value={regPassword}
+                  onChangeText={setRegPassword}
+                />
+              </View>
+              <Button
+                label="Create Patient Account"
+                size="sm"
+                onPress={() => void handleRegisterPatient()}
+              />
+            </Card>
+          }
+          right={
+            <Card fullHeight style={{ justifyContent: 'space-between' }}>
+              <View style={{ gap: spacing.md }}>
+                <Text style={styles.sectionTitle}>Book Walk-In & Issue Queue Token</Text>
+                <View style={{ gap: spacing.xs }}>
+                  <Text style={styles.label}>Select Registered Patient</Text>
+                  <View style={styles.row}>
+                    {patients.slice(0, 6).map((p) => (
+                      <Pressable
+                        key={p.id}
+                        onPress={() => setWalkPatientId(p.id)}
+                        style={[
+                          styles.chip,
+                          walkPatientId === p.id && styles.chipActive,
+                          Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            walkPatientId === p.id && { color: colors.onPrimary },
+                          ]}
+                        >
+                          {p.user.fullName} ({p.mrn})
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={{ gap: spacing.xs }}>
+                  <Text style={styles.label}>Select Attending Doctor</Text>
+                  <View style={styles.row}>
+                    {directoryDoctors.map((d) => (
+                      <Pressable
+                        key={d.id}
+                        onPress={() => setWalkDoctorId(d.id)}
+                        style={[
+                          styles.chip,
+                          walkDoctorId === d.id && styles.chipActive,
+                          Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            walkDoctorId === d.id && { color: colors.onPrimary },
+                          ]}
+                        >
+                          {d.user.fullName}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+
+                <TextField label="Visit Reason" value={walkReason} onChangeText={setWalkReason} />
+              </View>
+              <Button
+                label="Confirm Walk-In & Issue Token"
+                size="sm"
+                onPress={() => void handleBookWalkIn()}
+              />
+            </Card>
+          }
+        />
+      ) : null}
+
+      {/* LABS SECTION */}
+      {!loading && activeSection === 'labs' ? (
+        <SplitRow
+          leftWeight={6}
+          rightWeight={6}
+          left={
+            <Card fullHeight>
+              <Text style={styles.sectionTitle}>Lab Requests ({labRequests.length})</Text>
+              {labRequests.length === 0 ? (
+                <EmptyState
+                  icon="biotech"
+                  title="No lab requests"
+                  description="Doctor-ordered lab requests appear here for Clinic Staff processing."
+                />
+              ) : (
+                <View style={{ gap: spacing.sm }}>
+                  {labRequests.map((lab) => (
+                    <View
+                      key={lab.id}
+                      style={[
+                        styles.listRowCol,
+                        selectedLabId === lab.id && styles.selectedLabRow,
+                      ]}
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={styles.flexOne}>
+                          <Text style={styles.itemTitle}>
+                            {lab.testName} • {lab.patient.user.fullName}
+                          </Text>
+                          <Text style={styles.sub}>
+                            {lab.requestCode} • Ordered by {lab.doctor.user.fullName}
+                          </Text>
+                        </View>
+                        <StatusBadge
+                          label={lab.status.replace('_', ' ')}
+                          tone={lab.status === 'READY' ? 'success' : 'warning'}
+                          icon="biotech"
+                        />
+                      </View>
+
+                      {lab.status !== 'READY' && lab.status !== 'CANCELLED' ? (
+                        <View style={styles.row}>
+                          <Button
+                            label="Sample Collected"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => void handleUpdateLabStatus(lab.id, 'SAMPLE_COLLECTED')}
+                          />
+                          <Button
+                            label="Processing"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => void handleUpdateLabStatus(lab.id, 'PROCESSING')}
+                          />
+                          <Button
+                            label="Upload Result"
+                            size="sm"
+                            onPress={() => setSelectedLabId(lab.id)}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </Card>
+          }
+          right={
+            <Card fullHeight>
+              <Text style={styles.sectionTitle}>Lab Result Entry & File Upload</Text>
+              {selectedLab ? (
+                <View style={{ gap: spacing.sm + 2 }}>
+                  <Text style={styles.subHeading}>
+                    {selectedLab.testName} • {selectedLab.patient.user.fullName} (
+                    {selectedLab.requestCode})
+                  </Text>
+                  <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1} gap={spacing.sm}>
+                    <TextField label="Marker Name" value={markerName} onChangeText={setMarkerName} />
+                    <TextField label="Measured Value" value={markerVal} onChangeText={setMarkerVal} />
+                    <TextField label="Unit" value={markerUnit} onChangeText={setMarkerUnit} />
+                    <TextField
+                      label="Reference Range"
+                      value={markerRef}
+                      onChangeText={setMarkerRef}
+                    />
+                  </ResponsiveGrid>
+                  <TextField
+                    label="Report Notes / Extracted Text"
+                    value={reportText}
+                    onChangeText={setReportText}
+                    multiline
+                    placeholder="Optional clinical lab summary notes..."
+                  />
+                  {Platform.OS === 'web' ? (
+                    <View style={styles.fileDropBox}>
+                      <Text style={styles.label}>Attach Lab Report File (PDF / Image / TXT)</Text>
+                      <input
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.txt"
+                        onChange={(e) => setWebFile(e.target.files?.[0] ?? null)}
                       />
                     </View>
                   ) : null}
+                  <Button
+                    label="Submit Report & Notify Patient"
+                    onPress={() => void handleUploadLabReport(selectedLab.id)}
+                  />
                 </View>
-              ))}
-            </View>
-          )}
-        </Card>
+              ) : (
+                <EmptyState
+                  icon="upload-file"
+                  title="Select a Lab Request"
+                  description="Click 'Upload Result' on any pending test on the left to enter marker values and notify the patient."
+                />
+              )}
+            </Card>
+          }
+        />
       ) : null}
 
-      {activeTab === 'delays' ? (
+      {/* DELAYS SECTION */}
+      {!loading && activeSection === 'delays' ? (
         <Card>
           <Text style={styles.sectionTitle}>Doctor Availability & Delay Monitoring</Text>
           <ResponsiveGrid columnsDesktop={3} columnsTablet={2} columnsMobile={1}>
@@ -712,136 +1002,21 @@ export default function StaffDashboardScreen() {
                 </View>
               ) : null}
             </View>
-          ) : null}
+          ) : (
+            <EmptyState
+              icon="event-available"
+              title="No Delayed Visits"
+              description="All doctor schedules are currently running on time."
+            />
+          )}
         </Card>
-      ) : null}
-
-      {activeTab === 'labs' ? (
-        <SplitRow
-          leftWeight={6}
-          rightWeight={6}
-          left={
-            <Card fullHeight>
-              <Text style={styles.sectionTitle}>
-                Lab Requests ({labRequests.length})
-              </Text>
-              {labRequests.length === 0 ? (
-                <EmptyState
-                  icon="biotech"
-                  title="No lab requests"
-                  description="Doctor-ordered lab requests appear here for Clinic Staff processing."
-                />
-              ) : (
-                <View style={{ gap: spacing.sm }}>
-                  {labRequests.map((lab) => (
-                    <View
-                      key={lab.id}
-                      style={[
-                        styles.listRowCol,
-                        selectedLabId === lab.id && styles.selectedLabRow,
-                      ]}
-                    >
-                      <View style={styles.rowBetween}>
-                        <View style={styles.flexOne}>
-                          <Text style={styles.itemTitle}>
-                            {lab.testName} • {lab.patient.user.fullName}
-                          </Text>
-                          <Text style={styles.sub}>
-                            {lab.requestCode} • Ordered by {lab.doctor.user.fullName}
-                          </Text>
-                        </View>
-                        <StatusBadge
-                          label={lab.status.replace('_', ' ')}
-                          tone={lab.status === 'READY' ? 'success' : 'warning'}
-                          icon="biotech"
-                        />
-                      </View>
-
-                      {lab.status !== 'READY' && lab.status !== 'CANCELLED' ? (
-                        <View style={styles.row}>
-                          <Button
-                            label="Sample Collected"
-                            variant="secondary"
-                            size="sm"
-                            onPress={() => void handleUpdateLabStatus(lab.id, 'SAMPLE_COLLECTED')}
-                          />
-                          <Button
-                            label="Processing"
-                            variant="secondary"
-                            size="sm"
-                            onPress={() => void handleUpdateLabStatus(lab.id, 'PROCESSING')}
-                          />
-                          <Button
-                            label="Upload Result"
-                            size="sm"
-                            onPress={() => setSelectedLabId(lab.id)}
-                          />
-                        </View>
-                      ) : null}
-                    </View>
-                  ))}
-                </View>
-              )}
-            </Card>
-          }
-          right={
-            <Card fullHeight>
-              <Text style={styles.sectionTitle}>Lab Result Entry & File Upload</Text>
-              {selectedLab ? (
-                <View style={{ gap: spacing.sm + 2 }}>
-                  <Text style={styles.subHeading}>
-                    {selectedLab.testName} • {selectedLab.patient.user.fullName} (
-                    {selectedLab.requestCode})
-                  </Text>
-                  <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1} gap={spacing.sm}>
-                    <TextField label="Marker Name" value={markerName} onChangeText={setMarkerName} />
-                    <TextField label="Measured Value" value={markerVal} onChangeText={setMarkerVal} />
-                    <TextField label="Unit" value={markerUnit} onChangeText={setMarkerUnit} />
-                    <TextField
-                      label="Reference Range"
-                      value={markerRef}
-                      onChangeText={setMarkerRef}
-                    />
-                  </ResponsiveGrid>
-                  <TextField
-                    label="Report Notes / Extracted Text"
-                    value={reportText}
-                    onChangeText={setReportText}
-                    multiline
-                    placeholder="Optional clinical lab summary notes..."
-                  />
-                  {Platform.OS === 'web' ? (
-                    <View style={styles.fileDropBox}>
-                      <Text style={styles.label}>Attach Lab Report File (PDF / Image / TXT)</Text>
-                      <input
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.txt"
-                        onChange={(e) => setWebFile(e.target.files?.[0] ?? null)}
-                      />
-                    </View>
-                  ) : null}
-                  <Button
-                    label="Submit Report & Notify Patient"
-                    onPress={() => void handleUploadLabReport(selectedLab.id)}
-                  />
-                </View>
-              ) : (
-                <EmptyState
-                  icon="upload-file"
-                  title="Select a Lab Request"
-                  description="Click 'Upload Result' on any pending test on the left to enter marker values and notify the patient."
-                />
-              )}
-            </Card>
-          }
-        />
       ) : null}
     </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  guard: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.surface },
+  guard: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.canvas },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   rowBetween: {
     flexDirection: 'row',
@@ -851,14 +1026,15 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   flexOne: { flex: 1, minWidth: 160, gap: 2 },
-  sectionTitle: { ...typography.headlineSm, color: colors.textPrimary },
+  sectionTitle: { ...typography.headlineSm, color: colors.textInk },
   subHeading: { ...typography.titleMd, color: colors.primary },
-  itemTitle: { ...typography.titleMd, color: colors.textPrimary },
+  itemTitle: { ...typography.titleMd, color: colors.textInk },
   label: { ...typography.labelSm, color: colors.textSecondary },
   sub: { ...typography.bodySm, color: colors.textSecondary },
-  footTitle: { ...typography.labelSm, color: colors.textPrimary },
+  footTitle: { fontSize: 13, fontWeight: '600', color: '#0F172A' },
+  footSub: { fontSize: 12, color: '#64748B' },
   chip: {
-    minHeight: 36,
+    minHeight: 34,
     paddingHorizontal: 12,
     borderRadius: radii.default,
     backgroundColor: colors.surfaceMuted,
@@ -868,7 +1044,6 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { ...typography.labelSm, color: colors.textPrimary },
-  kpiVal: { ...typography.headlineLg, color: colors.textPrimary },
   docBox: {
     padding: spacing.md,
     borderRadius: radii.md,
@@ -876,6 +1051,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     gap: 6,
+  },
+  labQuickBox: {
+    marginTop: spacing.xs,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    gap: spacing.sm,
   },
   listRow: {
     padding: 12,
@@ -896,7 +1080,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.infoBorder,
   },
-  tokenText: { ...typography.monoMd, color: colors.primary, fontSize: 13 },
+  tokenText: { ...typography.monoMd, color: colors.primary },
   listRowCol: {
     padding: spacing.md,
     borderRadius: radii.md,

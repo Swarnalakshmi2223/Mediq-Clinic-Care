@@ -3,6 +3,7 @@ import { checkPostgresHealth } from '../../config/prisma';
 import { checkMongoHealth } from '../../config/mongo';
 import { checkRedisHealth } from '../../config/redis';
 import { env } from '../../config/env';
+import { isAiProviderConfigured } from '../../services/aiLabSummary.service';
 import { asyncHandler } from '../../utils/errors';
 
 export const healthRouter = Router();
@@ -28,9 +29,7 @@ healthRouter.get(
         kafka: { status: env.KAFKA_ENABLED ? 'configured' : 'outbox-local' },
         ai: {
           provider: env.AI_PROVIDER,
-          configured:
-            (env.AI_PROVIDER === 'openai' && Boolean(env.OPENAI_API_KEY)) ||
-            (env.AI_PROVIDER === 'gemini' && Boolean(env.GEMINI_API_KEY)),
+          configured: isAiProviderConfigured(),
         },
       },
     });
