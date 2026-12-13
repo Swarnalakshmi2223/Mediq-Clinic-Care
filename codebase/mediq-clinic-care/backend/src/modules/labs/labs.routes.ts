@@ -90,7 +90,17 @@ labsRouter.post(
     }
     let parsedMarkers: Array<z.infer<typeof markerSchema>> = [];
     if (typeof req.body.markersJson === 'string' && req.body.markersJson.trim()) {
-      parsedMarkers = z.array(markerSchema).parse(JSON.parse(req.body.markersJson));
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(req.body.markersJson);
+      } catch {
+        throw new AppError(
+          400,
+          'INVALID_MARKERS_JSON',
+          'markersJson must contain a valid JSON array of lab markers.'
+        );
+      }
+      parsedMarkers = z.array(markerSchema).parse(parsedJson);
     }
     const result = await uploadLabReport(
       req.user!,

@@ -100,11 +100,7 @@ async function bootstrap() {
   const stopDomainConsumer = await startDomainEventConsumer();
   const stopCdcWorker = await startCdcWorker();
 
-  server.listen(env.PORT, () => {
-    logger.info(`MediQ BFF listening on http://localhost:${env.PORT}${env.API_PREFIX}`);
-  });
-
-  const shutdown = async () => {
+  const shutdown = async (exitCode = 0) => {
     logger.info('Shutting down MediQ BFF...');
     stopSchedulers();
     io.close();
@@ -115,8 +111,24 @@ async function bootstrap() {
     await disconnectMongo();
     await disconnectRedis();
     await disconnectKafka();
-    process.exit(0);
+    process.exit(exitCode);
   };
+
+  server.once('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      logger.error(
+        { port: env.PORT, code: err.code },
+        `MediQ BFF could not start because port ${env.PORT} is already in use.`
+      );
+    } else {
+      logger.error({ err }, 'MediQ BFF failed while binding its HTTP server.');
+    }
+    void shutdown(1);
+  });
+
+  server.listen(env.PORT, () => {
+    logger.info(`MediQ BFF listening on http://localhost:${env.PORT}${env.API_PREFIX}`);
+  });
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

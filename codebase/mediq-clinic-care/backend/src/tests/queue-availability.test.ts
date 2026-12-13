@@ -309,12 +309,26 @@ describe('Workflows 2 & 3: Live Queue, Wait Estimates & Doctor Emergency Delays'
     expect(callRes.status).toBe(200);
     expect(callRes.body.appointment.status).toBe('IN_CONSULTATION');
 
+    const nextCheckIn = await request(app)
+      .post('/api/v1/queue/appt_2/check-in')
+      .set('Authorization', `Bearer ${staffToken}`);
+    expect(nextCheckIn.status).toBe(200);
+
     const completeRes = await request(app)
       .post('/api/v1/queue/appt_1/complete')
       .set('Authorization', `Bearer ${docToken}`)
       .send({ clinicalNotes: 'BP stable' });
     expect(completeRes.status).toBe(200);
     expect(completeRes.body.appointment.status).toBe('COMPLETED');
+
+    const nextItem = completeRes.body.snapshot.items.find(
+      (item: { appointmentId: string }) => item.appointmentId === 'appt_2'
+    );
+    expect(nextItem.status).toBe('WAITING');
+    expect(Date.parse(nextItem.estimatedStartAt)).toBeLessThan(
+      state.appointments[1].scheduledStart.getTime()
+    );
+    expect(nextItem.estimatedWaitMinutes).toBe(0);
   });
 
   it('propagates emergency delay, preserves scheduledStart, notifies affected patients once, and updates on resume', async () => {

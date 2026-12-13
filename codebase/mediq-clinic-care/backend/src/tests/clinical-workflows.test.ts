@@ -333,6 +333,17 @@ describe('Workflows 4, 5, 6: Prescriptions, Lab Reports & AI, Follow-Ups', () =>
     expect(badFile.status).toBe(400);
     expect(badFile.body.error.code).toBe('INVALID_FILE_TYPE');
 
+    const malformedMarkers = await request(app)
+      .post(`/api/v1/lab-reports/${labId}/upload`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .field('markersJson', '{not-valid-json}')
+      .attach('file', Buffer.from('valid lab report text'), {
+        filename: 'lab-report.txt',
+        contentType: 'text/plain',
+      });
+    expect(malformedMarkers.status).toBe(400);
+    expect(malformedMarkers.body.error.code).toBe('INVALID_MARKERS_JSON');
+
     // Valid report upload
     const uploadRes = await request(app)
       .post(`/api/v1/lab-reports/${labId}/upload`)

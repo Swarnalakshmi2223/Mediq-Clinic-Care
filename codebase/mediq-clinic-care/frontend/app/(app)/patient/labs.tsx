@@ -276,6 +276,11 @@ export default function PatientLabsScreen() {
                             <Text style={styles.body}>
                               {selectedDetail.report.aiSummary.plainLanguageSummary}
                             </Text>
+                            {selectedDetail.report.aiSummary.keyObservations?.map((observation, idx) => (
+                              <Text key={`observation-${idx}`} style={styles.sub}>
+                                - {observation}
+                              </Text>
+                            ))}
                             {selectedDetail.report.aiSummary.questionsForDoctor?.map((q, idx) => (
                               <Text key={idx} style={styles.sub}>
                                 • {q}
@@ -283,9 +288,21 @@ export default function PatientLabsScreen() {
                             ))}
                           </>
                         ) : (
-                          <Text style={styles.body}>
-                            {selectedDetail.report.aiSummary.unavailableReason}
-                          </Text>
+                          <>
+                            {selectedDetail.report.aiSummary.plainLanguageSummary ? (
+                              <Text style={styles.body}>
+                                {selectedDetail.report.aiSummary.plainLanguageSummary}
+                              </Text>
+                            ) : null}
+                            {selectedDetail.report.aiSummary.keyObservations?.map((observation, idx) => (
+                              <Text key={`fallback-observation-${idx}`} style={styles.sub}>
+                                - {observation}
+                              </Text>
+                            ))}
+                            <Text style={styles.sub}>
+                              {selectedDetail.report.aiSummary.unavailableReason}
+                            </Text>
+                          </>
                         )}
                         <Text style={styles.disclaimer}>
                           {selectedDetail.report.aiSummary.disclaimer}

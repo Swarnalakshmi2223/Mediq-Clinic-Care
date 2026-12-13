@@ -32,7 +32,60 @@ function parseAiJson(raw: string): {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  return JSON.parse(cleaned);
+  const parsed = JSON.parse(cleaned) as {
+    plainLanguageSummary?: unknown;
+    keyObservations?: unknown;
+    questionsForDoctor?: unknown;
+  };
+  if (typeof parsed.plainLanguageSummary !== 'string' || !parsed.plainLanguageSummary.trim()) {
+    throw new Error('INVALID_PROVIDER_RESPONSE');
+  }
+  return {
+    plainLanguageSummary: parsed.plainLanguageSummary.trim(),
+    keyObservations: Array.isArray(parsed.keyObservations)
+      ? parsed.keyObservations.filter((item): item is string => typeof item === 'string')
+      : [],
+    questionsForDoctor: Array.isArray(parsed.questionsForDoctor)
+      ? parsed.questionsForDoctor.filter((item): item is string => typeof item === 'string')
+      : [],
+  };
+}
+
+function buildProviderFailureFallback(input: {
+  testName: string;
+  markers: ILabMarker[];
+  extractedText?: string;
+}, reason: string, provider: string, model: string, errorCode: string): AiSummaryResult {
+  const observations = input.markers.map((marker) => {
+    const value = `${marker.value}${marker.unit ? ` ${marker.unit}` : ''}`;
+    const reference = marker.referenceRange ? ` Reference range: ${marker.referenceRange}.` : '';
+    const flag = marker.flag && marker.flag !== 'UNKNOWN'
+      ? ` The uploaded report flags this result as ${marker.flag.toLowerCase()}.`
+      : ' The uploaded report does not provide a clear high/low flag for this result.';
+    return `${marker.name}: ${value}.${reference}${flag}`;
+  });
+
+  const reportText = input.extractedText?.trim();
+  const plainLanguageSummary = observations.length > 0
+    ? `The external AI explanation service is temporarily unavailable. Here is a direct summary of the values provided for ${input.testName}: ${observations.join(' ')}`
+    : reportText
+      ? `The external AI explanation service is temporarily unavailable. The uploaded report text for ${input.testName} begins: ${reportText.slice(0, 800)}`
+      : `The external AI explanation service is temporarily unavailable, and no structured values were provided for ${input.testName}. Please view or download the original report.`;
+
+  return {
+    status: 'FAILED',
+    plainLanguageSummary,
+    keyObservations: observations,
+    questionsForDoctor: [
+      'Please ask your doctor how these results should be interpreted with your symptoms and medical history.',
+    ],
+    disclaimer: MANDATORY_AI_DISCLAIMER,
+    provider,
+    model,
+    generatedAt: new Date(),
+    unavailableReason: reason,
+    errorCode,
+  };
 }
 
 export async function generateLabExplanation(input: {
@@ -82,11 +135,13 @@ export async function generateLabExplanation(input: {
   const systemPrompt = [
     'You are a careful healthcare communication assistant helping a patient understand their lab report in calm, plain language.',
     'Rules:',
-    '1. Summarize ONLY the lab values and reference ranges provided, comparing each result against its reference range.',
-    '2. Explicitly note that this summary is AI-generated informational guidance.',
-    '3. Do NOT make medical diagnoses, prescribe medication, or recommend changing medicines or treatment.',
-    '4. If reference ranges are missing, clearly state that normal/abnormal interpretation requires a doctor.',
-    '5. Respond strictly as JSON with keys: plainLanguageSummary (string), keyObservations (string[]), questionsForDoctor (string[]).',
+    '1. Summarize ONLY the lab values, units, flags, and reference ranges provided. Never invent a result or reference range.',
+    '2. Explain in 2-4 calm sentences what the supplied values mean compared with their supplied ranges, without diagnosing the patient.',
+    '3. Add one keyObservations entry for every supplied marker, including its value, reference range when present, and whether it is high, low, normal, or unclear.',
+    '4. If a reference range or flag is missing, say that the result cannot be classified reliably without the laboratory range and doctor review.',
+    '5. Add 2-3 practical questionsForDoctor based only on the supplied results; do not recommend medication changes or treatment.',
+    '6. Explicitly keep the explanation informational and encourage discussion with the treating doctor.',
+    '7. Respond strictly as JSON with keys: plainLanguageSummary (string), keyObservations (string[]), questionsForDoctor (string[]).',
   ].join('\n');
 
   try {
@@ -182,14 +237,14 @@ export async function generateLabExplanation(input: {
         : isTimeout
           ? 'The AI explanation request timed out. Please try again shortly.'
           : 'AI explanation service is temporarily unavailable. Please view or download your original lab report.';
-    return {
-      status: 'FAILED',
-      errorCode: isAuth ? 'AI_AUTH_FAILED' : isRate ? 'AI_RATE_LIMITED' : isTimeout ? 'AI_TIMEOUT' : 'AI_PROVIDER_ERROR',
-      provider: aiConfig.provider,
-      model: aiConfig.model,
-      disclaimer: MANDATORY_AI_DISCLAIMER,
-      unavailableReason: reason,
-    };
+    const errorCode = isAuth
+      ? 'AI_AUTH_FAILED'
+      : isRate
+        ? 'AI_RATE_LIMITED'
+        : isTimeout
+          ? 'AI_TIMEOUT'
+          : 'AI_PROVIDER_ERROR';
+    return buildProviderFailureFallback(input, reason, aiConfig.provider, aiConfig.model, errorCode);
   }
 
   return {

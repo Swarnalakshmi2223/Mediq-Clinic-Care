@@ -1,4 +1,4 @@
-import { AppointmentStatus, DoctorAvailabilityStatus } from '@prisma/client';
+import { AppointmentStatus, DoctorAvailabilityStatus, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { cacheDelPrefix, cacheGet, cacheSet } from '../../config/redis';
 import { AppError } from '../../utils/errors';
@@ -66,6 +66,46 @@ export function calculateEstimatedWaitMinutes(params: {
   }
 
   return Math.max(0, params.patientsAhead) * params.avgConsultMinutes + breakRemainingMin;
+}
+
+async function recalculateQueueEstimates(
+  tx: Prisma.TransactionClient,
+  doctorId: string,
+  serviceDate: string,
+  now: Date,
+  avgConsultMinutes: number
+): Promise<void> {
+  const appointments = await tx.appointment.findMany({
+    where: {
+      doctorId,
+      serviceDate,
+      status: { in: ['CONFIRMED', 'CHECKED_IN', 'WAITING', 'RESCHEDULE_REQUESTED'] },
+    },
+    include: { queueToken: true },
+    orderBy: [{ queueToken: { sequenceNumber: 'asc' } }, { scheduledStart: 'asc' }],
+  });
+
+  let cursor = now.getTime();
+
+  for (const appointment of appointments) {
+    const isWaiting = appointment.status === 'CHECKED_IN' || appointment.status === 'WAITING';
+    const scheduledStart = appointment.scheduledStart.getTime();
+    const estimatedStart = isWaiting
+      ? Math.max(cursor, now.getTime())
+      : Math.max(cursor, scheduledStart);
+    const delayMinutes = Math.max(0, Math.round((estimatedStart - scheduledStart) / 60000));
+
+    await tx.appointment.update({
+      where: { id: appointment.id },
+      data: {
+        estimatedStartAt: new Date(estimatedStart),
+        delayMinutes,
+        delayReasonLabel: delayMinutes > 0 ? 'Queue estimate' : null,
+      },
+    });
+
+    cursor = estimatedStart + avgConsultMinutes * 60000;
+  }
 }
 
 export async function getDoctorQueueSnapshot(
@@ -517,6 +557,17 @@ export async function completeConsultation(
         rollingAvgConsultMin: newRollingAvg,
       },
     });
+
+    // An early completion moves the remaining waiting patients forward. Persist
+    // the new estimates so appointment cards and queue notifications agree with
+    // the live queue snapshot.
+    await recalculateQueueEstimates(
+      tx,
+      appt.doctorId,
+      appt.serviceDate,
+      now,
+      newRollingAvg
+    );
 
     await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.doctorId, {
       action: 'CONSULTATION_COMPLETED',

@@ -2,9 +2,36 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
 
-// Load from backend/.env or codebase root .env if present
+// Load from backend/.env or codebase root .env if present. The backend-local
+// file remains the source for database and service settings, while a usable AI
+// configuration in the workspace root is used when the backend-local file has
+// the default AI_PROVIDER=none. This keeps `npm run dev` working from either
+// the backend directory or the monorepo root without copying secrets.
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+const rootEnv = dotenv.config({ path: path.resolve(process.cwd(), '../.env') }).parsed ?? {};
+
+if (process.env.NODE_ENV !== 'test') {
+  const localProvider = process.env.AI_PROVIDER?.trim();
+  const rootProvider = rootEnv.AI_PROVIDER?.trim();
+  const rootKey =
+    rootProvider === 'gemini' ? rootEnv.GEMINI_API_KEY?.trim() : rootEnv.OPENAI_API_KEY?.trim();
+
+  if (
+    (localProvider === undefined || localProvider === 'none') &&
+    (rootProvider === 'openai' || rootProvider === 'gemini') &&
+    rootKey
+  ) {
+    process.env.AI_PROVIDER = rootProvider;
+    process.env.AI_MODEL = rootEnv.AI_MODEL ?? process.env.AI_MODEL;
+    process.env.AI_REQUEST_TIMEOUT_MS =
+      rootEnv.AI_REQUEST_TIMEOUT_MS ?? process.env.AI_REQUEST_TIMEOUT_MS;
+    if (rootProvider === 'openai') {
+      process.env.OPENAI_API_KEY = rootKey;
+    } else {
+      process.env.GEMINI_API_KEY = rootKey;
+    }
+  }
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
