@@ -874,7 +874,7 @@ export default function StaffDashboardScreen() {
                   </ResponsiveGrid>
                   <View style={{ gap: 6 }}>
                     <Text style={styles.label}>Range Flag (Auto derives from numeric range)</Text>
-                    <View style={styles.chipRow}>
+                    <View style={styles.row}>
                       {(
                         [
                           { id: 'UNKNOWN', label: 'Auto' },
