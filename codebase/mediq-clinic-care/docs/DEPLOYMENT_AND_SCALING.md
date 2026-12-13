@@ -14,6 +14,8 @@
   - `MongoDB 8` (`:27017`) for lab report documents, notification delivery records, medicine adherence logs, and audit payloads
   - `Redis 7` (`:6379`) optional in dev; cache helpers fall back safely when Redis is disabled or unavailable while PostgreSQL remains the source of truth
   - `Redpanda / Kafka` (`:9092`) starts with the normal Compose service set and receives transactional `OutboxEvent` events from PostgreSQL
+  - `Debezium Connect` (`:8083`) reads PostgreSQL logical replication and publishes selected table changes to `mediq.cdc.public.*` topics; `cdc-init` registers the connector automatically
+  - `Prometheus` (`:9090`), `Alertmanager` (`:9093`), and `Grafana` (`:3001`) scrape the BFF `/metrics` endpoint and evaluate operational alerts
 
 ---
 
@@ -63,5 +65,5 @@ flowchart TB
 1. **Stateless BFF & Horizontal Scaling**: All REST endpoints authenticate via stateless JWTs. Socket.IO scales horizontally using the `@socket.io/redis-adapter` backed by Redis Pub/Sub so a patient connected to Instance 1 receives doctor delay events triggered on Instance 2.
 2. **SQL & NoSQL Replication and Backups**: PostgreSQL runs Primary + Read Replica with automated daily snapshots and WAL archiving; MongoDB runs a 3-node Replica Set with encrypted volumes.
 3. **Private Object Storage**: Lab report files are stored in a private S3-compatible bucket with server-side encryption and served strictly via backend-authorized streams/presigned URLs.
-4. **Monitoring & Alerting**: `/api/v1/health` exposes PostgreSQL, MongoDB, Redis, Kafka/Outbox, and AI provider status for Prometheus/Grafana/Alertmanager probes.
+4. **Monitoring & Alerting**: `/api/v1/health` exposes PostgreSQL, MongoDB, Redis, Kafka/Outbox, and AI provider status for Prometheus/Grafana/Alertmanager probes. The BFF also exposes authenticated `/metrics` in production with request latency, status, dependency, and CDC consumer metrics.
 5. **Disaster Recovery & Multi-Region HA**: Active-passive multi-region failover with async cross-region replication and graceful offline degradation on mobile clients.

@@ -54,8 +54,13 @@
   - Added lazy Redis connection management with in-memory fallback, SCAN-based prefix invalidation, and accurate Redis health reporting; enabled Redpanda by default in local Compose with a healthcheck.
   - Added bounded AI request timeouts, production startup guards for weak JWT secrets/demo seeding, request IDs, proxy-aware configuration, global API rate limiting, and CI npm audit/CodeQL workflows.
   - Verified backend build/typecheck/lint/tests and frontend typecheck/lint/web export/tests.
+- [x] **Phase 11: Web MFE, PostgreSQL CDC & Production Observability**
+  - Added a separately buildable Vite web MFE shell plus Patient, Doctor, Clinic Staff, and Admin remote bundles.
+  - Added PostgreSQL logical replication, Debezium Connect registration, selected-table CDC topics, and a KafkaJS CDC consumer that emits sanitized admin change metadata.
+  - Added Prometheus `/metrics`, dependency/HTTP/CDC metrics, Prometheus alert rules, Alertmanager configuration, and Grafana datasource provisioning to local Compose.
 
 ## Pending Manual Actions
-1. Configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and an AI provider (`AI_PROVIDER=openai|gemini` + API key) when deploying beyond the local fallback mode.
-2. Start local infrastructure with `docker compose up -d postgres mongodb redis redpanda` after Docker Engine is running.
-3. Start backend (`cd codebase/mediq-clinic-care/backend && npm run dev`) and Expo Web (`cd codebase/mediq-clinic-care/frontend && npx expo start --web`) for interactive UI walkthrough.
+1. Configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), CDC (`CDC_ENABLED=true`), metrics (`METRICS_ENABLED=true` and a production `METRICS_TOKEN`), and an AI provider (`AI_PROVIDER=openai|gemini` + API key) when deploying beyond local fallback mode.
+2. Start local infrastructure with `docker compose up -d postgres mongodb redis redpanda debezium cdc-init prometheus alertmanager grafana` after Docker Engine is running.
+3. Start backend (`cd codebase/mediq-clinic-care/backend && npm run dev`) and Expo Web (`cd codebase/mediq-clinic-care/frontend && npx expo start --web`) for the main application.
+4. Build and serve the independent web MFEs (`cd codebase/mediq-clinic-care/web-mfe && npm run build`), then set the shell's `VITE_MFE_*_URL` values to the remote bundle URLs.

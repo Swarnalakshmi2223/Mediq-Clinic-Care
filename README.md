@@ -13,6 +13,7 @@ MediQ is a cross-platform (**Web, Android, iOS**) clinic appointment, live queue
 
 - [`codebase/mediq-clinic-care/`](codebase/mediq-clinic-care/) — Application root (`frontend/`, `backend/`, `docs/`, `docker-compose.yml`, `.env.example`, `.gitignore`)
 - [`codebase/mediq-clinic-care/backend/`](codebase/mediq-clinic-care/backend/) — Node.js + Express + TypeScript REST BFF (`/api/v1`) + Socket.IO + Prisma (PostgreSQL) + Mongoose (MongoDB)
+- [`codebase/mediq-clinic-care/web-mfe/`](codebase/mediq-clinic-care/web-mfe/) — independently built web MFE shell and Patient, Doctor, Staff, and Admin remote bundles
 - [`codebase/mediq-clinic-care/frontend/`](codebase/mediq-clinic-care/frontend/) — Expo + React Native + Expo Router + React Native Web (TypeScript)
 - [`codebase/mediq-clinic-care/docs/`](codebase/mediq-clinic-care/docs/) — Documentation:
   - [`ARCHITECTURE.md`](codebase/mediq-clinic-care/docs/ARCHITECTURE.md)
@@ -35,6 +36,7 @@ MediQ is a cross-platform (**Web, Android, iOS**) clinic appointment, live queue
 6. **Follow-Up Appointment Booking** — Doctor follow-up recommendations with duplicate-booking protection and normal slot validation.
 7. **Redis Cache & Kafka Event Streaming** — Redis-backed cache with safe fallback, transactional PostgreSQL outbox, Kafka-compatible Redpanda publishing, dependency health checks, and request correlation IDs.
 8. **Security & Responsible AI Controls** — Helmet headers, API/auth/AI rate limits, strict production secret guards, role-authorized access, private report download authorization, de-identified AI prompts, timeouts, audit logging, dependency scanning, and CodeQL workflow.
+9. **CDC & Observability** — Debezium PostgreSQL logical replication into Redpanda, a Kafka CDC consumer, Prometheus metrics, alert rules, Alertmanager routing, and Grafana datasource provisioning.
 
 ---
 
@@ -60,6 +62,17 @@ cd ../frontend
 npm install
 npx expo start --web
 ```
+
+### Independent Web MFE Build
+
+```bash
+cd codebase/mediq-clinic-care/web-mfe
+npm install
+npm run build
+npm run preview
+```
+
+The build produces the shell and four independently deployable remote bundles under `web-mfe/dist/remotes/`. Configure the shell with `VITE_MFE_PATIENT_URL`, `VITE_MFE_DOCTOR_URL`, `VITE_MFE_STAFF_URL`, and `VITE_MFE_ADMIN_URL` when remotes are hosted on separate origins.
 
 ### Synthetic Development Accounts (Dev Seed Only)
 Default password (`DEMO_SEED_PASSWORD`): `MediQDemo!2026`

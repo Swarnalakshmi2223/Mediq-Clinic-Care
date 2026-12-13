@@ -1,0 +1,14 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: mediq-console
+  group_by: [alertname, service, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: mediq-console
+    # Add email, Teams, Slack, or PagerDuty configuration for production.
+    webhook_configs: []

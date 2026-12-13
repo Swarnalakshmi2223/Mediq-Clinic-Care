@@ -20,12 +20,41 @@ import { notificationsRouter } from './modules/notifications/notifications.route
 import { staffRouter } from './modules/staff/staff.routes';
 import { adminRouter } from './modules/admin/admin.routes';
 import { apiRateLimiter } from './middleware/rateLimit.middleware';
+import {
+  httpRequestDurationSeconds,
+  httpRequestsInFlight,
+  httpRequestsTotal,
+  metricsText,
+  routeLabel,
+} from './config/metrics';
 
 export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    if (req.path === '/metrics') {
+      next();
+      return;
+    }
+
+    const startedAt = process.hrtime.bigint();
+    httpRequestsInFlight.inc();
+    res.once('finish', () => {
+      const durationSeconds = Number(process.hrtime.bigint() - startedAt) / 1_000_000_000;
+      const labels = {
+        method: req.method,
+        route: routeLabel(req),
+        status_code: String(res.statusCode),
+      };
+      httpRequestsTotal.inc(labels);
+      httpRequestDurationSeconds.observe(labels, durationSeconds);
+      httpRequestsInFlight.dec();
+    });
+    next();
+  });
 
   app.use(helmet());
   app.use((req, res, next) => {
@@ -47,6 +76,25 @@ export function createApp() {
   );
 
   app.use(express.json({ limit: '2mb' }));
+
+  app.get('/metrics', async (req, res) => {
+    if (!env.METRICS_ENABLED) {
+      res.status(404).end();
+      return;
+    }
+
+    if (env.NODE_ENV === 'production') {
+      const expected = env.METRICS_TOKEN;
+      const provided = req.header('authorization');
+      if (!expected || provided !== `Bearer ${expected}`) {
+        res.status(expected ? 401 : 503).json({ error: 'Metrics endpoint is not configured.' });
+        return;
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    res.send(await metricsText());
+  });
 
   const v1 = express.Router();
   v1.use('/health', healthRouter);

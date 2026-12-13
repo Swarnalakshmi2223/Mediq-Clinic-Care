@@ -10,6 +10,7 @@ import { prisma } from './config/prisma';
 import { setIO } from './serverAccessor';
 import { startBackgroundSchedulers } from './jobs/reminderWorker';
 import { disconnectKafka } from './config/kafka';
+import { startCdcWorker } from './jobs/cdcWorker';
 
 async function bootstrap() {
   const app = createApp();
@@ -95,6 +96,7 @@ async function bootstrap() {
 
   await connectMongo();
   const stopSchedulers = startBackgroundSchedulers();
+  const stopCdcWorker = await startCdcWorker();
 
   server.listen(env.PORT, () => {
     logger.info(`MediQ BFF listening on http://localhost:${env.PORT}${env.API_PREFIX}`);
@@ -105,6 +107,7 @@ async function bootstrap() {
     stopSchedulers();
     io.close();
     server.close();
+    await stopCdcWorker();
     await prisma.$disconnect();
     await disconnectMongo();
     await disconnectKafka();

@@ -29,6 +29,15 @@ const envSchema = z.object({
   KAFKA_BROKERS: z.string().default('localhost:9092'),
   KAFKA_CLIENT_ID: z.string().default('mediq-bff'),
   KAFKA_TOPIC: z.string().default('mediq.domain.events'),
+  CDC_ENABLED: z
+    .string()
+    .transform((v) => v === 'true')
+    .default('false'),
+  CDC_GROUP_ID: z.string().default('mediq-cdc-consumer'),
+  CDC_TOPIC_PREFIX: z.string().default('mediq.cdc'),
+  CDC_TABLES: z
+    .string()
+    .default('Appointment,QueueToken,DoctorAvailabilityEvent,LabRequest,OutboxEvent'),
   JWT_ACCESS_SECRET: z
     .string()
     .min(16)
@@ -51,6 +60,11 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().default('gpt-4o-mini'),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().max(120_000).default(15_000),
+  METRICS_ENABLED: z
+    .string()
+    .transform((v) => v === 'true')
+    .default('true'),
+  METRICS_TOKEN: z.string().optional(),
   ALLOW_DEMO_SEED: z
     .string()
     .transform((v) => v === 'true')
@@ -76,9 +90,14 @@ if (parsed.data.NODE_ENV === 'production') {
   }
 }
 
+const runtimeData =
+  parsed.data.NODE_ENV === 'test'
+    ? { ...parsed.data, REDIS_ENABLED: false, KAFKA_ENABLED: false, CDC_ENABLED: false }
+    : parsed.data;
+
 export const env = {
-  ...parsed.data,
-  corsOriginsList: parsed.data.CORS_ORIGINS.split(',')
+  ...runtimeData,
+  corsOriginsList: runtimeData.CORS_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean),
 };

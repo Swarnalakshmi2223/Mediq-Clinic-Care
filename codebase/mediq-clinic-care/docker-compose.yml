@@ -6,6 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-mediq}
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
     ports:
       - "5432:5432"
     volumes:
@@ -54,8 +55,8 @@ services:
       - --reserve-memory=0M
       - --node-id=0
       - --check=false
-      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
-      - --advertise-kafka-addr=PLAINTEXT://localhost:9092
+      - --kafka-addr=internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:29092,external://localhost:9092
     ports:
       - "9092:9092"
     healthcheck:
@@ -64,7 +65,96 @@ services:
       timeout: 5s
       retries: 10
 
+  debezium:
+    image: debezium/connect:2.7
+    container_name: mediq-debezium
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:29092
+      GROUP_ID: mediq-debezium-connect
+      CONFIG_STORAGE_TOPIC: mediq_connect_configs
+      OFFSET_STORAGE_TOPIC: mediq_connect_offsets
+      STATUS_STORAGE_TOPIC: mediq_connect_status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      REST_ADVERTISED_HOST_NAME: debezium
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  cdc-init:
+    image: curlimages/curl:8.11.1
+    container_name: mediq-cdc-init
+    depends_on:
+      debezium:
+        condition: service_healthy
+    volumes:
+      - ./infra/cdc/postgres-connector.json:/config/postgres-connector.json:ro
+      - ./infra/cdc/postgres-connector-config.json:/config/postgres-connector-config.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        curl -fsS -X POST http://debezium:8083/connectors
+        -H 'Content-Type: application/json'
+        --data-binary @/config/postgres-connector.json
+        || curl -fsS -X PUT http://debezium:8083/connectors/mediq-postgres-cdc/config
+        -H 'Content-Type: application/json'
+        --data-binary @/config/postgres-connector-config.json
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: mediq-prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
+      - mediq_prometheus_data:/prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: mediq-alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./infra/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: mediq-grafana
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-mediq-local-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - mediq_grafana_data:/var/lib/grafana
+
 volumes:
   mediq_pg_data:
   mediq_mongo_data:
   mediq_redis_data:
+  mediq_prometheus_data:
+  mediq_grafana_data:

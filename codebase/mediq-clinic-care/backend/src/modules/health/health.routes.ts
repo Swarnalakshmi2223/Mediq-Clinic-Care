@@ -5,6 +5,7 @@ import { checkRedisHealth } from '../../config/redis';
 import { env } from '../../config/env';
 import { isAiProviderConfigured } from '../../services/aiLabSummary.service';
 import { checkKafkaHealth } from '../../config/kafka';
+import { recordDependencyStatus } from '../../config/metrics';
 import { asyncHandler } from '../../utils/errors';
 
 export const healthRouter = Router();
@@ -18,6 +19,11 @@ healthRouter.get(
       checkRedisHealth(),
       checkKafkaHealth(),
     ]);
+
+    recordDependencyStatus('postgres', postgres.status);
+    recordDependencyStatus('mongodb', mongodb.status);
+    recordDependencyStatus('redis', redis.status);
+    recordDependencyStatus('kafka', kafka.status);
 
     const overallHealthy = postgres.status === 'up';
     res.status(overallHealthy ? 200 : 503).json({

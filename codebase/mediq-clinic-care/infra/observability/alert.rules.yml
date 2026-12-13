@@ -1,0 +1,54 @@
+groups:
+  - name: mediq-availability
+    rules:
+      - alert: MediQBffDown
+        expr: up{job="mediq-bff"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: mediq-bff
+        annotations:
+          summary: MediQ BFF is unavailable
+          description: Prometheus cannot scrape the MediQ BFF metrics endpoint.
+
+      - alert: MediQDependencyDown
+        expr: mediq_dependency_enabled == 1 and mediq_dependency_up == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: mediq-bff
+        annotations:
+          summary: MediQ dependency is unavailable
+          description: A required enabled dependency has failed its health check.
+
+      - alert: MediQCDCConsumerDown
+        expr: mediq_cdc_consumer_enabled == 1 and mediq_cdc_consumer_up == 0 and mediq_dependency_enabled{dependency="kafka"} == 1
+        for: 2m
+        labels:
+          severity: warning
+          service: mediq-cdc
+        annotations:
+          summary: PostgreSQL CDC consumer is disconnected
+          description: Debezium events may be accumulating in Redpanda.
+
+  - name: mediq-performance
+    rules:
+      - alert: MediQHighServerErrorRate
+        expr: sum(rate(mediq_http_requests_total{status_code=~"5.."}[5m])) / clamp_min(sum(rate(mediq_http_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: mediq-bff
+        annotations:
+          summary: MediQ server error rate is elevated
+          description: More than 5 percent of BFF requests are returning 5xx responses.
+
+      - alert: MediQHighRequestLatency
+        expr: histogram_quantile(0.95, sum(rate(mediq_http_request_duration_seconds_bucket[5m])) by (le)) > 2
+        for: 10m
+        labels:
+          severity: warning
+          service: mediq-bff
+        annotations:
+          summary: MediQ BFF latency is elevated
+          description: The 95th percentile BFF request latency is above two seconds.

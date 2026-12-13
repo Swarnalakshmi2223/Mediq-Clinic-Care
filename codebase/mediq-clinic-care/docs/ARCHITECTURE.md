@@ -105,7 +105,8 @@ MediQ uses PostgreSQL and MongoDB without duplicating authoritative state indepe
 
 - **Implemented Approach**: The frontend under `codebase/mediq-clinic-care/frontend/` is a unified Expo + React Native + Expo Router TypeScript codebase supporting **Web, Android, and iOS** from a single shared codebase so mobile builds are never broken by web-only bundlers.
 - **Module Boundaries**: Features are isolated into clean domain modules (`src/features/auth`, `src/features/appointments`, `src/features/queue`, `src/features/availability`, `src/features/prescriptions`, `src/features/labs`, `src/features/followups`, `src/features/admin`, `src/features/staff`) sharing a canonical Stitch-aligned design system (`src/design-system`).
-- **Target Web MFE Architecture [PROPOSED / TARGET]**: For large-scale independent web deployments, the web shell can host Module Federation remotes (`patient-portal-mfe`, `doctor-console-mfe`, `staff-desk-mfe`, `admin-ops-mfe`) backed by the same `/api/v1` BFF. Native iOS/Android continue consuming the shared feature packages directly at build time.
+- **Implemented Web MFE Architecture**: `web-mfe/` is a separate Vite build boundary with a federated-style shell and independently deployable ES-module remotes for Patient, Doctor, Clinic Staff, and Admin. The shell loads remote URLs at runtime from `VITE_MFE_*_URL` and passes a shared BFF context; remote failures show a safe fallback instead of taking down the shell.
+- **Native Compatibility**: Native iOS/Android continue consuming the shared Expo feature packages directly at build time, while Web can deploy the MFE shell and role remotes independently.
 
 ---
 
