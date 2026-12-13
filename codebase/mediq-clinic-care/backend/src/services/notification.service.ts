@@ -17,20 +17,22 @@ export async function dispatchNotification(input: CreateNotificationInput): Prom
   persisted: boolean;
   socketEmitted: boolean;
 }> {
-  let socketEmitted = false;
   const io = getIO();
-  if (io) {
+  const emitLiveNotification = (id?: string, createdAt = new Date()) => {
+    if (!io) return false;
     io.to(`user:${input.userId}`).emit('notification:new', {
+      ...(id ? { id } : {}),
       category: input.category,
       title: input.title,
       body: input.body,
       metadata: input.metadata,
-      createdAt: new Date().toISOString(),
+      createdAt: createdAt.toISOString(),
     });
-    socketEmitted = true;
-  }
+    return true;
+  };
 
   if (!isMongoConnected()) {
+    const socketEmitted = emitLiveNotification();
     logger.info(
       { userId: input.userId, category: input.category, dedupeKey: input.dedupeKey },
       `Notification (Mongo offline): ${input.title}`
@@ -49,7 +51,7 @@ export async function dispatchNotification(input: CreateNotificationInput): Prom
       }
     }
 
-    await NotificationRecord.create({
+    const created = await NotificationRecord.create({
       userId: input.userId,
       role: input.role,
       category: input.category,
@@ -65,15 +67,20 @@ export async function dispatchNotification(input: CreateNotificationInput): Prom
         },
         {
           channel: 'SOCKET',
-          status: socketEmitted ? 'SENT' : 'SKIPPED',
+          status: io ? 'SENT' : 'SKIPPED',
           attemptedAt: new Date(),
-          ...(socketEmitted ? {} : { errorMessage: 'No active Socket.IO client' }),
+          ...(io ? {} : { errorMessage: 'No active Socket.IO client' }),
         },
       ],
     });
+    const socketEmitted = emitLiveNotification(
+      String(created._id),
+      created.createdAt instanceof Date ? created.createdAt : new Date(created.createdAt)
+    );
     return { persisted: true, socketEmitted };
   } catch (err) {
     logger.warn({ err, userId: input.userId }, 'Failed to persist notification');
+    const socketEmitted = emitLiveNotification();
     return { persisted: false, socketEmitted };
   }
 }

@@ -15,6 +15,7 @@ import {
   STAFF_NAV_ITEMS,
 } from '@/features/navigation/roleNav';
 import { apiRequest, ApiError, UserRole } from '@/lib/api';
+import { useNotificationCenter } from '@/features/notifications/NotificationContext';
 
 interface NotificationItem {
   _id: string;
@@ -37,6 +38,7 @@ function getPortalLabel(role: UserRole) {
 
 export default function NotificationsScreen() {
   const { user } = useAuth();
+  const { lastNotification, refresh: refreshUnreadCount } = useNotificationCenter();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [tab, setTab] = useState<'unread' | 'all'>('all');
   const [loading, setLoading] = useState(true);
@@ -58,6 +60,10 @@ export default function NotificationsScreen() {
   useEffect(() => {
     void loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    if (lastNotification) void loadNotifications();
+  }, [lastNotification, loadNotifications]);
 
   const navItems = useMemo(() => {
     if (!user) return [];
@@ -82,6 +88,7 @@ export default function NotificationsScreen() {
     try {
       await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
       await loadNotifications();
+      await refreshUnreadCount();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to update notification.');
     }
@@ -91,6 +98,7 @@ export default function NotificationsScreen() {
     try {
       await apiRequest('/notifications/read-all', { method: 'POST' });
       await loadNotifications();
+      await refreshUnreadCount();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to mark notifications read.');
     }
