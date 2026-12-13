@@ -15,7 +15,7 @@ import { colors, radii, spacing, TOUCH_TARGET_MIN, typography } from '@/design-s
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
 import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
-import { apiRequest, ApiError, UserRole } from '@/lib/api';
+import { ApiError, UserRole } from '@/lib/api';
 
 const ROLES: Array<{
   key: UserRole;
@@ -57,47 +57,19 @@ const HIGHLIGHTS: Array<{
 ];
 
 export default function LoginScreen() {
-  const { signIn, signInWithOtp } = useAuth();
+  const { signIn } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 960;
 
   const [selectedRole, setSelectedRole] = useState<UserRole>('PATIENT');
-  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const selectedRoleMeta = ROLES.find((r) => r.key === selectedRole)!;
-
-  const handleRequestOtp = async () => {
-    setErrorMsg(null);
-    setOtpNotice(null);
-    if (!identifier.trim()) {
-      setErrorMsg('Please enter your email or phone number first.');
-      return;
-    }
-    try {
-      const res = await apiRequest<{ message: string; devVerificationCode?: string }>(
-        '/auth/otp/request',
-        {
-          method: 'POST',
-          body: JSON.stringify({ identifier }),
-        }
-      );
-      setOtpNotice(
-        res.devVerificationCode
-          ? `${res.message} (Dev OTP: ${res.devVerificationCode})`
-          : res.message
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : 'Could not send verification code.');
-    }
-  };
 
   const handleSubmit = async () => {
     setErrorMsg(null);
@@ -108,11 +80,7 @@ export default function LoginScreen() {
 
     setSubmitting(true);
     try {
-      const user =
-        authMethod === 'password'
-          ? await signIn(identifier, password, selectedRole)
-          : await signInWithOtp(identifier, otpCode, selectedRole);
-
+      const user = await signIn(identifier, password, selectedRole);
       router.replace(getHomeRouteForRole(user.role) as never);
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to sign in.');
@@ -165,7 +133,7 @@ export default function LoginScreen() {
               ) : null}
               <Text style={styles.title}>Sign In to MediQ</Text>
               <Text style={styles.subtitle}>
-                Choose your portal role and authenticate with password or OTP.
+                Choose your portal role and sign in with your password.
               </Text>
             </View>
 
@@ -206,55 +174,10 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            {/* Password / OTP Segmented Switcher */}
-            <View style={styles.methodGrid}>
-              <Pressable
-                onPress={() => setAuthMethod('password')}
-                style={[
-                  styles.methodTab,
-                  authMethod === 'password' && styles.methodTabActive,
-                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.methodText,
-                    authMethod === 'password' && styles.methodTextActive,
-                  ]}
-                >
-                  Password
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setAuthMethod('otp')}
-                style={[
-                  styles.methodTab,
-                  authMethod === 'otp' && styles.methodTabActive,
-                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.methodText,
-                    authMethod === 'otp' && styles.methodTextActive,
-                  ]}
-                >
-                  Phone / Email OTP
-                </Text>
-              </Pressable>
-            </View>
-
             {errorMsg ? (
               <View style={styles.errorBanner}>
                 <MaterialIcons name="error-outline" size={18} color={colors.onErrorContainer} />
                 <Text style={styles.errorBannerText}>{errorMsg}</Text>
-              </View>
-            ) : null}
-
-            {otpNotice ? (
-              <View style={styles.infoBanner}>
-                <MaterialIcons name="info-outline" size={18} color={colors.onInfoContainer} />
-                <Text style={styles.infoBannerText}>{otpNotice}</Text>
               </View>
             ) : null}
 
@@ -269,57 +192,36 @@ export default function LoginScreen() {
                 onChangeText={setIdentifier}
               />
 
-              {authMethod === 'password' ? (
-                <View style={styles.sectionGap}>
-                  <TextField
-                    label="Password"
-                    leftIcon="lock-outline"
-                    placeholder="Enter your password"
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                    rightElement={
-                      <Pressable
-                        onPress={() => setShowPassword((prev) => !prev)}
-                        accessibilityLabel="Toggle password visibility"
-                        style={styles.iconBtn}
-                      >
-                        <MaterialIcons
-                          name={showPassword ? 'visibility-off' : 'visibility'}
-                          size={20}
-                          color={colors.textSecondary}
-                        />
-                      </Pressable>
-                    }
-                  />
-                  <View style={styles.forgotRow}>
-                    <Link href="/(auth)/forgot-password" asChild>
-                      <Pressable>
-                        <Text style={styles.linkText}>Forgot password?</Text>
-                      </Pressable>
-                    </Link>
-                  </View>
+              <View style={styles.sectionGap}>
+                <TextField
+                  label="Password"
+                  leftIcon="lock-outline"
+                  placeholder="Enter your password"
+                  secureTextEntry={!showPassword}
+                  value={password}
+                  onChangeText={setPassword}
+                  rightElement={
+                    <Pressable
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      accessibilityLabel="Toggle password visibility"
+                      style={styles.iconBtn}
+                    >
+                      <MaterialIcons
+                        name={showPassword ? 'visibility-off' : 'visibility'}
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </Pressable>
+                  }
+                />
+                <View style={styles.forgotRow}>
+                  <Link href="/(auth)/forgot-password" asChild>
+                    <Pressable>
+                      <Text style={styles.linkText}>Forgot password?</Text>
+                    </Pressable>
+                  </Link>
                 </View>
-              ) : (
-                <View style={styles.otpRow}>
-                  <View style={styles.flexOne}>
-                    <TextField
-                      label="6-Digit One-Time Code"
-                      leftIcon="pin"
-                      placeholder="123456"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      value={otpCode}
-                      onChangeText={setOtpCode}
-                    />
-                  </View>
-                  <Button
-                    label="Send OTP"
-                    variant="secondary"
-                    onPress={handleRequestOtp}
-                  />
-                </View>
-              )}
+              </View>
 
               <Button
                 label={`Sign In as ${selectedRoleMeta.label}`}
@@ -332,7 +234,6 @@ export default function LoginScreen() {
                 onPress={() => {
                   setIdentifier(selectedRoleMeta.sampleEmail);
                   setPassword('MediQDemo!2026');
-                  setAuthMethod('password');
                   setErrorMsg(null);
                 }}
                 style={({ pressed }) => [
@@ -518,35 +419,6 @@ const styles = StyleSheet.create({
   roleTabTextActive: {
     color: colors.onPrimary,
   },
-  methodGrid: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceHover,
-    borderRadius: radii.default,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 4,
-  },
-  methodTab: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  methodTabActive: {
-    backgroundColor: colors.surfaceLowest,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0 1px 2px rgba(15, 23, 42, 0.06)' } as object)
-      : { elevation: 1 }),
-  },
-  methodText: {
-    ...typography.labelMd,
-    color: colors.textSecondary,
-  },
-  methodTextActive: {
-    color: colors.primary,
-  },
   formGap: {
     gap: spacing.md,
   },
@@ -558,15 +430,6 @@ const styles = StyleSheet.create({
   },
   forgotRow: {
     alignItems: 'flex-end',
-  },
-  otpRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
-  },
-  flexOne: {
-    flex: 1,
-    minWidth: 0,
   },
   errorBanner: {
     flexDirection: 'row',
@@ -581,21 +444,6 @@ const styles = StyleSheet.create({
   errorBannerText: {
     ...typography.bodySm,
     color: colors.onErrorContainer,
-    flex: 1,
-  },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.infoContainer,
-    borderWidth: 1,
-    borderColor: colors.infoBorder,
-    padding: 12,
-    borderRadius: radii.default,
-  },
-  infoBannerText: {
-    ...typography.bodySm,
-    color: colors.onInfoContainer,
     flex: 1,
   },
   linkText: {

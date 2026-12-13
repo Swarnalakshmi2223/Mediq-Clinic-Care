@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
@@ -80,6 +80,8 @@ type StaffSection = 'overview' | 'arrivals' | 'walkin' | 'labs' | 'delays';
 export default function StaffDashboardScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isTableWide = width >= 900;
   const unreadNotificationCount = useUnreadNotifications();
   const { section } = useLocalSearchParams<{ section?: string }>();
   const activeSection: StaffSection =
@@ -428,12 +430,33 @@ export default function StaffDashboardScreen() {
           />
         ) : (
           <View style={{ gap: spacing.sm }}>
-            {list.map((a) => (
-              <View key={a.id} style={styles.listRow}>
-                <View style={styles.tokenPill}>
-                  <Text style={styles.tokenText}>{a.queueToken?.tokenCode ?? '—'}</Text>
+            {isTableWide ? (
+              <View style={styles.tableHeader}>
+                <View style={styles.colToken}>
+                  <Text style={styles.tableHeaderText}>TOKEN</Text>
                 </View>
-                <View style={styles.flexOne}>
+                <View style={styles.colVisit}>
+                  <Text style={styles.tableHeaderText}>PATIENT &amp; VISIT</Text>
+                </View>
+                <View style={styles.colStatus}>
+                  <Text style={styles.tableHeaderText}>STATUS</Text>
+                </View>
+                <View style={styles.colActions}>
+                  <Text style={[styles.tableHeaderText, { textAlign: 'right' }]}>ACTIONS</Text>
+                </View>
+              </View>
+            ) : null}
+            {list.map((a) => (
+              <View
+                key={a.id}
+                style={[styles.tableRow, !isTableWide && styles.tableRowStacked]}
+              >
+                <View style={isTableWide ? styles.colToken : undefined}>
+                  <View style={styles.tokenPill}>
+                    <Text style={styles.tokenText}>{a.queueToken?.tokenCode ?? '—'}</Text>
+                  </View>
+                </View>
+                <View style={isTableWide ? styles.colVisit : styles.flexOne}>
                   <Text numberOfLines={1} style={styles.itemTitle}>
                     {a.patient.user.fullName} ({a.patient.mrn})
                   </Text>
@@ -441,28 +464,34 @@ export default function StaffDashboardScreen() {
                     {a.doctor.user.fullName} • {a.serviceDate} {formatClinicTime(a.scheduledStart)}
                   </Text>
                 </View>
-                <StatusBadge
-                  label={a.status.replace('_', ' ')}
-                  tone={
-                    a.status === 'CONFIRMED'
-                      ? 'info'
-                      : a.status === 'COMPLETED'
-                        ? 'success'
-                        : 'neutral'
-                  }
-                  icon="event-available"
-                />
-                {a.status === 'CONFIRMED' ? (
-                  <View style={styles.row}>
-                    <Button label="Check In" size="sm" onPress={() => void handleCheckIn(a.id)} />
-                    <Button
-                      label="No-Show"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => void handleNoShow(a.id)}
-                    />
-                  </View>
-                ) : null}
+                <View style={isTableWide ? styles.colStatus : undefined}>
+                  <StatusBadge
+                    label={a.status.replace('_', ' ')}
+                    tone={
+                      a.status === 'CONFIRMED'
+                        ? 'info'
+                        : a.status === 'COMPLETED'
+                          ? 'success'
+                          : 'neutral'
+                    }
+                    icon="event-available"
+                  />
+                </View>
+                <View style={isTableWide ? styles.colActions : styles.row}>
+                  {a.status === 'CONFIRMED' ? (
+                    <>
+                      <Button label="Check In" size="sm" onPress={() => void handleCheckIn(a.id)} />
+                      <Button
+                        label="No-Show"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => void handleNoShow(a.id)}
+                      />
+                    </>
+                  ) : isTableWide ? (
+                    <Text style={styles.sub}>—</Text>
+                  ) : null}
+                </View>
               </View>
             ))}
           </View>
@@ -615,7 +644,7 @@ export default function StaffDashboardScreen() {
                 </View>
                 <View style={{ gap: spacing.sm }}>
                   {doctors.map((d) => (
-                    <View key={d.id} style={styles.listRow}>
+                    <View key={d.id} style={styles.statusRowNoWrap}>
                       <View style={styles.flexOne}>
                         <Text numberOfLines={1} style={styles.itemTitle}>
                           {d.user.fullName}
@@ -883,8 +912,8 @@ export default function StaffDashboardScreen() {
           <ResponsiveGrid columnsDesktop={3} columnsTablet={2} columnsMobile={1}>
             {doctors.map((d) => (
               <View key={d.id} style={styles.docBox}>
-                <View style={styles.rowBetween}>
-                  <Text numberOfLines={1} style={[styles.itemTitle, { flex: 1 }]}>
+                <View style={styles.rowBetweenNoWrap}>
+                  <Text numberOfLines={1} style={[styles.itemTitle, { flex: 1, minWidth: 0 }]}>
                     {d.user.fullName}
                   </Text>
                   <StatusBadge
@@ -1025,7 +1054,84 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  flexOne: { flex: 1, minWidth: 160, gap: 2 },
+  rowBetweenNoWrap: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: spacing.sm,
+  },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
+  tableHeader: {
+    minHeight: 34,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderBottomColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  tableHeaderText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.outline,
+    letterSpacing: 0.7,
+  },
+  tableRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: 12,
+  },
+  tableRowStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  colToken: {
+    width: 72,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+  },
+  colVisit: {
+    flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: 2,
+  },
+  colStatus: {
+    width: 124,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  colActions: {
+    width: 184,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
+  },
+  statusRowNoWrap: {
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    justifyContent: 'space-between',
+    gap: spacing.sm + 2,
+  },
   sectionTitle: { ...typography.headlineSm, color: colors.textInk },
   subHeading: { ...typography.titleMd, color: colors.primary },
   itemTitle: { ...typography.titleMd, color: colors.textInk },

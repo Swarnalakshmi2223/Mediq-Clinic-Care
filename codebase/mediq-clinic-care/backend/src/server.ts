@@ -9,6 +9,7 @@ import { connectMongo, disconnectMongo } from './config/mongo';
 import { prisma } from './config/prisma';
 import { setIO } from './serverAccessor';
 import { startBackgroundSchedulers } from './jobs/reminderWorker';
+import { disconnectKafka } from './config/kafka';
 
 async function bootstrap() {
   const app = createApp();
@@ -106,6 +107,7 @@ async function bootstrap() {
     server.close();
     await prisma.$disconnect();
     await disconnectMongo();
+    await disconnectKafka();
     process.exit(0);
   };
 

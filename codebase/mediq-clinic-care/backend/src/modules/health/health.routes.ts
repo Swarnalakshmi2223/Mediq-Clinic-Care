@@ -4,6 +4,7 @@ import { checkMongoHealth } from '../../config/mongo';
 import { checkRedisHealth } from '../../config/redis';
 import { env } from '../../config/env';
 import { isAiProviderConfigured } from '../../services/aiLabSummary.service';
+import { checkKafkaHealth } from '../../config/kafka';
 import { asyncHandler } from '../../utils/errors';
 
 export const healthRouter = Router();
@@ -11,10 +12,11 @@ export const healthRouter = Router();
 healthRouter.get(
   '/',
   asyncHandler(async (_req, res) => {
-    const [postgres, mongodb, redis] = await Promise.all([
+    const [postgres, mongodb, redis, kafka] = await Promise.all([
       checkPostgresHealth(),
       checkMongoHealth(),
       checkRedisHealth(),
+      checkKafkaHealth(),
     ]);
 
     const overallHealthy = postgres.status === 'up';
@@ -26,7 +28,7 @@ healthRouter.get(
         postgres,
         mongodb,
         redis,
-        kafka: { status: env.KAFKA_ENABLED ? 'configured' : 'outbox-local' },
+        kafka,
         ai: {
           provider: env.AI_PROVIDER,
           configured: isAiProviderConfigured(),

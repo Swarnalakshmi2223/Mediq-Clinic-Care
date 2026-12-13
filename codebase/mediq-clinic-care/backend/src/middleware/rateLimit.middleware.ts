@@ -16,6 +16,20 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+export const apiRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: isTest ? 1000 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.path.endsWith('/health'),
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Please slow down and try again shortly.',
+    },
+  },
+});
+
 export const aiRateLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: isTest ? 500 : 40,

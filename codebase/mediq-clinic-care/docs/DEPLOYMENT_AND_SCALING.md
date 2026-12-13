@@ -12,8 +12,8 @@
   - Frontend (`Expo` + `React Native Web`) serving Web, Android, and iOS from one shared codebase
   - `PostgreSQL 18` (`:5432`) for authoritative clinical/appointment/queue relational state
   - `MongoDB 8` (`:27017`) for lab report documents, notification delivery records, medicine adherence logs, and audit payloads
-  - `Redis 7` (`:6379`) optional in dev (falls back to PostgreSQL/in-memory cache when disabled)
-  - `Redpanda / Kafka` (`:9092`, `kafka` compose profile) with transactional `OutboxEvent` persistence in PostgreSQL
+  - `Redis 7` (`:6379`) optional in dev; cache helpers fall back safely when Redis is disabled or unavailable while PostgreSQL remains the source of truth
+  - `Redpanda / Kafka` (`:9092`) starts with the normal Compose service set and receives transactional `OutboxEvent` events from PostgreSQL
 
 ---
 

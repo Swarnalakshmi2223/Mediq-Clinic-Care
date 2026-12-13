@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppShell } from '@/design-system/components/AppShell';
 import { Card } from '@/design-system/components/Card';
 import { Button } from '@/design-system/components/Button';
 import { TextField } from '@/design-system/components/TextField';
+import { SelectField } from '@/design-system/components/SelectField';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import {
   FocusBanner,
@@ -62,7 +64,6 @@ interface AdminUserRow {
     mrn: string;
     gender?: string | null;
     bloodGroup?: string | null;
-    allergies?: string | null;
     emergencyContact?: string | null;
   } | null;
   doctorProfile?: {
@@ -104,17 +105,57 @@ interface AuditLogEntry {
   createdAt: string;
 }
 
-type AdminSection = 'overview' | 'onboarding' | 'departments' | 'users' | 'health' | 'audit';
+type AdminSection =
+  | 'overview'
+  | 'onboarding'
+  | 'departments'
+  | 'patients'
+  | 'doctors'
+  | 'staff'
+  | 'health'
+  | 'audit';
+
+function DirectoryAction({
+  icon,
+  label,
+  onPress,
+  danger = false,
+}: {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.directoryAction,
+        danger && styles.directoryActionDanger,
+        pressed && styles.directoryActionPressed,
+        Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : null,
+      ]}
+    >
+      <MaterialIcons name={icon} size={18} color={danger ? colors.error : colors.primary} />
+    </Pressable>
+  );
+}
 
 export default function AdminDashboardScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isTableWide = width >= 900;
   const unreadNotificationCount = useUnreadNotifications();
   const { section } = useLocalSearchParams<{ section?: string }>();
   const activeSection: AdminSection =
     section === 'onboarding' ||
     section === 'departments' ||
-    section === 'users' ||
+    section === 'patients' ||
+    section === 'doctors' ||
+    section === 'staff' ||
     section === 'health' ||
     section === 'audit'
       ? section
@@ -143,8 +184,8 @@ export default function AdminDashboardScreen() {
   const [editDeskName, setEditDeskName] = useState('');
   const [editGender, setEditGender] = useState('');
   const [editBloodGroup, setEditBloodGroup] = useState('');
-  const [editAllergies, setEditAllergies] = useState('');
   const [editEmergencyContact, setEditEmergencyContact] = useState('');
+  const [savingUser, setSavingUser] = useState(false);
 
   const [departmentName, setDepartmentName] = useState('');
   const [departmentCode, setDepartmentCode] = useState('');
@@ -239,12 +280,12 @@ export default function AdminDashboardScreen() {
     setEditDeskName(target.staffProfile?.deskName ?? '');
     setEditGender(target.patientProfile?.gender ?? '');
     setEditBloodGroup(target.patientProfile?.bloodGroup ?? '');
-    setEditAllergies(target.patientProfile?.allergies ?? '');
     setEditEmergencyContact(target.patientProfile?.emergencyContact ?? '');
   };
 
   const handleSaveUser = async () => {
     if (!editUser) return;
+    setSavingUser(true);
     setError(null);
     try {
       await apiRequest(`/admin/users/${editUser.id}`, {
@@ -263,7 +304,6 @@ export default function AdminDashboardScreen() {
             ? {
                 gender: editGender || null,
                 bloodGroup: editBloodGroup || null,
-                allergies: editAllergies || null,
                 emergencyContact: editEmergencyContact || null,
               }
             : {}),
@@ -274,6 +314,8 @@ export default function AdminDashboardScreen() {
       await loadAdmin();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update account details.');
+    } finally {
+      setSavingUser(false);
     }
   };
 
@@ -390,13 +432,33 @@ export default function AdminDashboardScreen() {
     return (
       u.fullName.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
-      u.role.toLowerCase().includes(q)
+      u.role.toLowerCase().includes(q) ||
+      Boolean(u.phone?.toLowerCase().includes(q)) ||
+      Boolean(u.patientProfile?.mrn.toLowerCase().includes(q))
     );
   });
 
+  const directoryRole =
+    activeSection === 'patients'
+      ? 'PATIENT'
+      : activeSection === 'doctors'
+        ? 'DOCTOR'
+        : activeSection === 'staff'
+          ? 'CLINIC_STAFF'
+          : undefined;
+  const directoryUsers = directoryRole
+    ? filteredUsers.filter((account) => account.role === directoryRole)
+    : [];
+
   const navItems = ADMIN_NAV_ITEMS.map((item) => {
-    if (item.href === '/(app)/admin?section=users') {
-      return { ...item, badgeCount: users.length };
+    if (item.href === '/(app)/admin?section=patients') {
+      return { ...item, badgeCount: users.filter((account) => account.role === 'PATIENT').length };
+    }
+    if (item.href === '/(app)/admin?section=doctors') {
+      return { ...item, badgeCount: users.filter((account) => account.role === 'DOCTOR').length };
+    }
+    if (item.href === '/(app)/admin?section=staff') {
+      return { ...item, badgeCount: users.filter((account) => account.role === 'CLINIC_STAFF').length };
     }
     if (item.href === '/(app)/admin?section=departments') {
       return { ...item, badgeCount: departments.filter((department) => department.isActive).length };
@@ -423,10 +485,20 @@ export default function AdminDashboardScreen() {
       title: `Clinic Departments (${departments.length})`,
       subtitle: 'Create, edit, and control the departments used for doctor onboarding and patient booking.',
     },
-    users: {
-      header: 'User Directory',
-      title: `User Role Directory (${users.length})`,
-      subtitle: 'Search across Patient, Doctor, Clinic Staff, and Admin accounts and toggle access.',
+    patients: {
+      header: 'Patients',
+      title: `Patients (${users.filter((account) => account.role === 'PATIENT').length})`,
+      subtitle: 'Review patient identity, MRN, contact details, clinical profile, and access status.',
+    },
+    doctors: {
+      header: 'Doctors',
+      title: `Doctors (${users.filter((account) => account.role === 'DOCTOR').length})`,
+      subtitle: 'Manage doctor credentials, departments, rooms, availability, and account access.',
+    },
+    staff: {
+      header: 'Clinic Staff',
+      title: `Clinic Staff (${users.filter((account) => account.role === 'CLINIC_STAFF').length})`,
+      subtitle: 'Manage front-desk and laboratory staff details, desk assignments, and access.',
     },
     health: {
       header: 'Infrastructure Health',
@@ -800,18 +872,42 @@ export default function AdminDashboardScreen() {
                 </View>
                 <StatusBadge label={`${departments.filter((department) => department.isActive).length} active`} tone="success" icon="check-circle" />
               </View>
+              {isTableWide ? (
+                <View style={styles.deptHeader}>
+                  <View style={styles.deptNameCol}>
+                    <Text style={styles.directoryHeaderText}>DEPARTMENT</Text>
+                  </View>
+                  <View style={styles.deptStatusCol}>
+                    <Text style={styles.directoryHeaderText}>STATUS</Text>
+                  </View>
+                  <View style={styles.deptActionsCol}>
+                    <Text style={[styles.directoryHeaderText, { textAlign: 'right' }]}>ACTIONS</Text>
+                  </View>
+                </View>
+              ) : null}
               <View style={{ gap: spacing.sm }}>
                 {departments.map((department) => (
-                  <View key={department.id} style={styles.listRow}>
-                    <View style={styles.flexOne}>
-                      <Text style={styles.itemTitle}>{department.name}</Text>
-                      <Text style={styles.sub}>
+                  <View
+                    key={department.id}
+                    style={[styles.directoryRow, !isTableWide && styles.directoryRowStacked]}
+                  >
+                    <View style={isTableWide ? styles.deptNameCol : undefined}>
+                      <Text numberOfLines={1} style={styles.itemTitle}>{department.name}</Text>
+                      <Text numberOfLines={1} style={styles.sub}>
                         {department.code} · {department._count.doctors} doctor(s) · {department._count.appointments} appointment(s)
                       </Text>
                     </View>
-                    <StatusBadge label={department.isActive ? 'Active' : 'Inactive'} tone={department.isActive ? 'success' : 'neutral'} icon={department.isActive ? 'check-circle' : 'block'} />
-                    <Button label="Edit" variant="secondary" size="sm" onPress={() => beginEditDepartment(department)} />
-                    <Button label={department.isActive ? 'Disable' : 'Enable'} variant="tertiary" size="sm" onPress={() => void toggleDepartment(department)} />
+                    <View style={isTableWide ? styles.deptStatusCol : undefined}>
+                      <StatusBadge
+                        label={department.isActive ? 'Active' : 'Inactive'}
+                        tone={department.isActive ? 'success' : 'neutral'}
+                        icon={department.isActive ? 'check-circle' : 'block'}
+                      />
+                    </View>
+                    <View style={isTableWide ? styles.deptActionsCol : styles.row}>
+                      <Button label="Edit" variant="secondary" size="sm" onPress={() => beginEditDepartment(department)} />
+                      <Button label={department.isActive ? 'Disable' : 'Enable'} variant="tertiary" size="sm" onPress={() => void toggleDepartment(department)} />
+                    </View>
                   </View>
                 ))}
               </View>
@@ -820,111 +916,331 @@ export default function AdminDashboardScreen() {
         />
       ) : null}
 
-      {/* USERS DIRECTORY SECTION */}
-      {!loading && activeSection === 'users' ? (
+      {/* ROLE DIRECTORY SECTIONS */}
+      {!loading && directoryRole ? (
         <View style={{ gap: spacing.md }}>
           <Card>
-            <Text style={styles.sectionTitle}>User Role Directory ({filteredUsers.length})</Text>
-            <Text style={styles.sub}>View and edit patient, doctor, and clinic staff details. Admin accounts remain policy-locked.</Text>
+            <View style={styles.directoryToolbar}>
+              <View style={styles.flexOne}>
+                <Text style={styles.sectionTitle}>
+                  {directoryRole === 'PATIENT'
+                    ? 'Patient Directory'
+                    : directoryRole === 'DOCTOR'
+                      ? 'Doctor Directory'
+                      : directoryRole === 'CLINIC_STAFF'
+                        ? 'Clinic Staff Directory'
+                        : 'Clinic Directory'} ({directoryUsers.length})
+                </Text>
+                <Text style={styles.sub}>Select an action to view, edit, or control account access.</Text>
+              </View>
+              <StatusBadge label={`${directoryUsers.filter((account) => account.isActive).length} active`} tone="success" icon="check-circle" />
+            </View>
             <TextField
-              label="Filter Accounts"
+              label={`Search ${directoryRole === 'PATIENT' ? 'patients' : directoryRole === 'DOCTOR' ? 'doctors' : 'staff'}`}
               leftIcon="search"
-              placeholder="Search by name, email, or role..."
+              placeholder="Search by name, email, MRN, role, or phone..."
               value={userSearch}
               onChangeText={setUserSearch}
             />
+            {isTableWide ? (
+              <View style={styles.directoryHeader}>
+                <View style={styles.directoryPersonColumn}>
+                  <Text style={styles.directoryHeaderText}>PERSON</Text>
+                </View>
+                <View style={styles.directoryDetailColumn}>
+                  <Text style={styles.directoryHeaderText}>ROLE / DETAILS</Text>
+                </View>
+                <View style={styles.directoryStatusColumn}>
+                  <Text style={styles.directoryHeaderText}>STATUS</Text>
+                </View>
+                <View style={styles.directoryActionsColumn}>
+                  <Text style={[styles.directoryHeaderText, { textAlign: 'right' }]}>ACTIONS</Text>
+                </View>
+              </View>
+            ) : null}
             <View style={{ gap: spacing.sm }}>
-              {filteredUsers.map((u) => (
-                <View key={u.id} style={styles.listRow}>
-                  <View style={styles.flexOne}>
-                    <Text style={styles.itemTitle}>{u.role === 'ADMIN' ? 'Admin' : u.fullName}</Text>
-                    <Text style={styles.sub}>{u.email}{u.phone ? ` · ${u.phone}` : ''}</Text>
+              {directoryUsers.map((u) => (
+                <View
+                  key={u.id}
+                  style={[styles.directoryRow, !isTableWide && styles.directoryRowStacked]}
+                >
+                  <View style={isTableWide ? styles.directoryPersonColumn : undefined}>
+                    <Text numberOfLines={1} style={styles.itemTitle}>
+                      {u.role === 'ADMIN' ? 'Admin' : u.fullName}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.sub}>
+                      {u.email}{u.phone ? ` · ${u.phone}` : ''}
+                      {u.patientProfile?.mrn ? ` · ${u.patientProfile.mrn}` : ''}
+                    </Text>
                   </View>
-                  <StatusBadge label={u.role.replace('_', ' ')} tone="info" icon="badge" />
-                  <StatusBadge
-                    label={u.isActive ? 'Active' : 'Inactive'}
-                    tone={u.isActive ? 'success' : 'neutral'}
-                    icon={u.isActive ? 'check-circle' : 'block'}
-                  />
-                  <Button label="View" variant="tertiary" size="sm" onPress={() => { setEditUser(null); setSelectedUser(u); }} />
-                  {u.role !== 'ADMIN' ? <Button label="Edit" variant="secondary" size="sm" onPress={() => beginEditUser(u)} /> : null}
-                  {u.role !== 'ADMIN' ? (
-                    <Button
-                      label={u.isActive ? 'Deactivate' : 'Activate'}
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => setToggleTarget(u)}
+                  <View style={isTableWide ? styles.directoryDetailColumn : styles.mobileDetailStack}>
+                    <StatusBadge label={u.role.replace('_', ' ')} tone="info" icon="badge" />
+                    <Text numberOfLines={1} style={styles.sub}>
+                      {u.doctorProfile
+                        ? `${u.doctorProfile.specialty} · ${u.doctorProfile.roomNumber}`
+                        : u.staffProfile
+                          ? `${u.staffProfile.staffCode} · ${u.staffProfile.deskName}`
+                          : u.patientProfile
+                            ? `${u.patientProfile.gender || 'Gender not set'} · ${u.patientProfile.bloodGroup || 'Blood group not recorded'}`
+                            : 'Clinic administrator'}
+                    </Text>
+                  </View>
+                  <View style={isTableWide ? styles.directoryStatusColumn : undefined}>
+                    <StatusBadge
+                      label={u.isActive ? 'Active' : 'Inactive'}
+                      tone={u.isActive ? 'success' : 'neutral'}
+                      icon={u.isActive ? 'check-circle' : 'block'}
                     />
-                  ) : null}
+                  </View>
+                  <View style={isTableWide ? styles.directoryActionsColumn : styles.mobileActionsRow}>
+                    <DirectoryAction icon="visibility" label={`View ${u.fullName}`} onPress={() => { setEditUser(null); setSelectedUser(u); }} />
+                    {u.role !== 'ADMIN' ? <DirectoryAction icon="edit" label={`Edit ${u.fullName}`} onPress={() => beginEditUser(u)} /> : null}
+                    {u.role !== 'ADMIN' ? (
+                      <DirectoryAction
+                        icon={u.isActive ? 'person-off' : 'person-add'}
+                        label={u.isActive ? `Deactivate ${u.fullName}` : `Activate ${u.fullName}`}
+                        danger={u.isActive}
+                        onPress={() => setToggleTarget(u)}
+                      />
+                    ) : null}
+                  </View>
                 </View>
               ))}
             </View>
           </Card>
-
-          {selectedUser ? (
-            <Card>
-              <View style={styles.rowBetween}>
-                <View>
-                  <Text style={styles.sectionTitle}>Account Details</Text>
-                  <Text style={styles.sub}>{selectedUser.role === 'ADMIN' ? 'Admin' : selectedUser.fullName} · {selectedUser.role.replace('_', ' ')}</Text>
-                </View>
-                <Button label="Close" variant="tertiary" size="sm" onPress={() => setSelectedUser(null)} />
-              </View>
-              <View style={styles.detailGrid}>
-                <Text style={styles.detailText}>Email: {selectedUser.email}</Text>
-                <Text style={styles.detailText}>Phone: {selectedUser.phone || 'Not provided'}</Text>
-                {selectedUser.patientProfile ? <Text style={styles.detailText}>MRN: {selectedUser.patientProfile.mrn}</Text> : null}
-                {selectedUser.patientProfile ? <Text style={styles.detailText}>Blood group: {selectedUser.patientProfile.bloodGroup || 'Not recorded'}</Text> : null}
-                {selectedUser.patientProfile ? <Text style={styles.detailText}>Allergies: {selectedUser.patientProfile.allergies || 'None recorded'}</Text> : null}
-                {selectedUser.patientProfile ? <Text style={styles.detailText}>Emergency contact: {selectedUser.patientProfile.emergencyContact || 'Not provided'}</Text> : null}
-                {selectedUser.doctorProfile ? <Text style={styles.detailText}>Specialty: {selectedUser.doctorProfile.specialty} · License: {selectedUser.doctorProfile.licenseNumber}</Text> : null}
-                {selectedUser.doctorProfile ? <Text style={styles.detailText}>Department: {selectedUser.doctorProfile.departments.map((item) => item.department.name).join(', ') || 'Unassigned'}</Text> : null}
-                {selectedUser.doctorProfile ? <Text style={styles.detailText}>Room: {selectedUser.doctorProfile.roomNumber} · Availability: {selectedUser.doctorProfile.availabilityStatus}</Text> : null}
-                {selectedUser.staffProfile ? <Text style={styles.detailText}>Staff code: {selectedUser.staffProfile.staffCode} · Desk: {selectedUser.staffProfile.deskName}</Text> : null}
-              </View>
-            </Card>
-          ) : null}
-
-          {editUser ? (
-            <Card>
-              <View style={styles.rowBetween}>
-                <View>
-                  <Text style={styles.sectionTitle}>Edit {editUser.role.replace('_', ' ')} Account</Text>
-                  <Text style={styles.sub}>Changes are recorded in the governance audit trail.</Text>
-                </View>
-                <Button label="Cancel" variant="tertiary" size="sm" onPress={() => setEditUser(null)} />
-              </View>
-              <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1} gap={spacing.sm}>
-                <TextField label="Full Name" value={editFullName} onChangeText={setEditFullName} />
-                <TextField label="Email" value={editEmail} onChangeText={setEditEmail} />
-                <TextField label="Phone" value={editPhone} onChangeText={setEditPhone} />
-                {editUser.role === 'DOCTOR' ? <TextField label="Specialty" value={editSpecialty} onChangeText={setEditSpecialty} /> : null}
-                {editUser.role === 'DOCTOR' ? <TextField label="License Number" value={editLicense} onChangeText={setEditLicense} /> : null}
-                {editUser.role === 'DOCTOR' ? <TextField label="Room Number" value={editRoom} onChangeText={setEditRoom} /> : null}
-                {editUser.role === 'DOCTOR' ? (
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.label}>Department</Text>
-                    <View style={styles.row}>
-                      {departments.filter((department) => department.isActive).map((department) => (
-                        <Pressable key={department.id} onPress={() => setEditDepartmentId(department.id)} style={[styles.chip, editDepartmentId === department.id && styles.chipActive]}>
-                          <Text style={[styles.chipText, editDepartmentId === department.id && { color: colors.onPrimary }]}>{department.name}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                ) : null}
-                {editUser.role === 'CLINIC_STAFF' ? <TextField label="Staff Code" value={editStaffCode} onChangeText={setEditStaffCode} /> : null}
-                {editUser.role === 'CLINIC_STAFF' ? <TextField label="Desk Name" value={editDeskName} onChangeText={setEditDeskName} /> : null}
-                {editUser.role === 'PATIENT' ? <TextField label="Gender" value={editGender} onChangeText={setEditGender} /> : null}
-                {editUser.role === 'PATIENT' ? <TextField label="Blood Group" value={editBloodGroup} onChangeText={setEditBloodGroup} /> : null}
-                {editUser.role === 'PATIENT' ? <TextField label="Allergies" value={editAllergies} onChangeText={setEditAllergies} /> : null}
-                {editUser.role === 'PATIENT' ? <TextField label="Emergency Contact" value={editEmergencyContact} onChangeText={setEditEmergencyContact} /> : null}
-              </ResponsiveGrid>
-              <Button label="Save Account Changes" size="sm" onPress={() => void handleSaveUser()} />
-            </Card>
-          ) : null}
         </View>
       ) : null}
+
+      <Modal
+        visible={Boolean(selectedUser || editUser)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (savingUser) return;
+          setSelectedUser(null);
+          setEditUser(null);
+        }}
+      >
+        <Pressable
+          style={styles.userModalBackdrop}
+          onPress={() => {
+            if (savingUser) return;
+            setSelectedUser(null);
+            setEditUser(null);
+          }}
+        >
+          <Pressable style={styles.userModal} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.userModalHeader}>
+              <View style={styles.userModalIcon}>
+                <MaterialIcons
+                  name={editUser ? 'edit' : 'person-outline'}
+                  size={20}
+                  color={colors.primary}
+                />
+              </View>
+              <View style={styles.flexOne}>
+                <Text style={styles.userModalTitle}>
+                  {editUser ? `Edit ${editUser.role.replace('_', ' ')} Account` : 'Account Details'}
+                </Text>
+                <Text numberOfLines={1} style={styles.sub}>
+                  {(editUser ?? selectedUser)?.fullName} · {(editUser ?? selectedUser)?.role.replace('_', ' ')}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close account dialog"
+                onPress={() => {
+                  if (savingUser) return;
+                  setSelectedUser(null);
+                  setEditUser(null);
+                }}
+                style={({ pressed }) => [styles.userModalClose, pressed && styles.directoryActionPressed]}
+              >
+                <MaterialIcons name="close" size={20} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView contentContainerStyle={styles.userModalContent}>
+              {selectedUser ? (
+                <View style={{ gap: spacing.md }}>
+                  <View style={styles.detailGrid}>
+                    <View style={styles.detailTile}>
+                      <Text style={styles.detailTileLabel}>Email</Text>
+                      <Text style={styles.detailTileValue}>{selectedUser.email}</Text>
+                    </View>
+                    <View style={styles.detailTile}>
+                      <Text style={styles.detailTileLabel}>Phone</Text>
+                      <Text style={styles.detailTileValue}>{selectedUser.phone || 'Not provided'}</Text>
+                    </View>
+                    <View style={styles.detailTile}>
+                      <Text style={styles.detailTileLabel}>Status</Text>
+                      <StatusBadge
+                        label={selectedUser.isActive ? 'Active' : 'Inactive'}
+                        tone={selectedUser.isActive ? 'success' : 'neutral'}
+                        icon={selectedUser.isActive ? 'check-circle' : 'block'}
+                      />
+                    </View>
+                    {selectedUser.patientProfile ? (
+                      <>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>MRN</Text>
+                          <Text style={styles.detailTileValue}>{selectedUser.patientProfile.mrn}</Text>
+                        </View>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Gender</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.patientProfile.gender || 'Not specified'}
+                          </Text>
+                        </View>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Blood Group</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.patientProfile.bloodGroup || 'Not recorded'}
+                          </Text>
+                        </View>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Emergency Contact</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.patientProfile.emergencyContact || 'Not provided'}
+                          </Text>
+                        </View>
+                      </>
+                    ) : null}
+                    {selectedUser.doctorProfile ? (
+                      <>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Specialty & License</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.doctorProfile.specialty} · {selectedUser.doctorProfile.licenseNumber}
+                          </Text>
+                        </View>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Department</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.doctorProfile.departments.map((item) => item.department.name).join(', ') || 'Unassigned'}
+                          </Text>
+                        </View>
+                        <View style={styles.detailTile}>
+                          <Text style={styles.detailTileLabel}>Room & Availability</Text>
+                          <Text style={styles.detailTileValue}>
+                            {selectedUser.doctorProfile.roomNumber} · {selectedUser.doctorProfile.availabilityStatus.replace('_', ' ')}
+                          </Text>
+                        </View>
+                      </>
+                    ) : null}
+                    {selectedUser.staffProfile ? (
+                      <View style={styles.detailTile}>
+                        <Text style={styles.detailTileLabel}>Staff Assignment</Text>
+                        <Text style={styles.detailTileValue}>
+                          {selectedUser.staffProfile.staffCode} · {selectedUser.staffProfile.deskName}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
+
+              {editUser ? (
+                <View style={{ gap: spacing.md }}>
+                  <InfoBanner
+                    tone="info"
+                    message="Changes are validated and recorded in the governance audit trail."
+                  />
+                  <ResponsiveGrid columnsDesktop={2} columnsTablet={2} columnsMobile={1} gap={spacing.md}>
+                    <TextField label="Full Name" value={editFullName} onChangeText={setEditFullName} />
+                    <TextField label="Email" value={editEmail} onChangeText={setEditEmail} />
+                    <TextField label="Phone" value={editPhone} onChangeText={setEditPhone} placeholder="+91 98765 43210" />
+                    {editUser.role === 'DOCTOR' ? <TextField label="Specialty" value={editSpecialty} onChangeText={setEditSpecialty} /> : null}
+                    {editUser.role === 'DOCTOR' ? <TextField label="License Number" value={editLicense} onChangeText={setEditLicense} /> : null}
+                    {editUser.role === 'DOCTOR' ? <TextField label="Room Number" value={editRoom} onChangeText={setEditRoom} /> : null}
+                    {editUser.role === 'DOCTOR' ? (
+                      <View style={{ gap: 6 }}>
+                        <Text style={styles.label}>Department</Text>
+                        <View style={styles.row}>
+                          {departments.filter((department) => department.isActive).map((department) => (
+                            <Pressable key={department.id} onPress={() => setEditDepartmentId(department.id)} style={[styles.chip, editDepartmentId === department.id && styles.chipActive]}>
+                              <Text style={[styles.chipText, editDepartmentId === department.id && { color: colors.onPrimary }]}>{department.name}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      </View>
+                    ) : null}
+                    {editUser.role === 'CLINIC_STAFF' ? <TextField label="Staff Code" value={editStaffCode} onChangeText={setEditStaffCode} /> : null}
+                    {editUser.role === 'CLINIC_STAFF' ? <TextField label="Desk Name" value={editDeskName} onChangeText={setEditDeskName} /> : null}
+                    {editUser.role === 'PATIENT' ? (
+                      <SelectField
+                        label="Gender"
+                        value={editGender}
+                        placeholder="Select gender"
+                        onChange={setEditGender}
+                        options={[
+                          { label: 'Female', value: 'Female' },
+                          { label: 'Male', value: 'Male' },
+                          { label: 'Prefer not to say', value: 'Prefer not to say' },
+                        ]}
+                      />
+                    ) : null}
+                    {editUser.role === 'PATIENT' ? (
+                      <TextField
+                        label="Blood Group"
+                        value={editBloodGroup}
+                        onChangeText={setEditBloodGroup}
+                        placeholder="e.g., O+"
+                      />
+                    ) : null}
+                    {editUser.role === 'PATIENT' ? (
+                      <TextField
+                        label="Emergency Contact"
+                        value={editEmergencyContact}
+                        onChangeText={setEditEmergencyContact}
+                        placeholder="+91 98765 43210"
+                      />
+                    ) : null}
+                  </ResponsiveGrid>
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.userModalFooter}>
+              {selectedUser ? (
+                <>
+                  <Button
+                    label="Close"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => setSelectedUser(null)}
+                  />
+                  {selectedUser.role !== 'ADMIN' ? (
+                    <Button
+                      label="Edit Account"
+                      icon="edit"
+                      size="sm"
+                      onPress={() => beginEditUser(selectedUser)}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Button
+                    label="Cancel"
+                    variant="secondary"
+                    size="sm"
+                    disabled={savingUser}
+                    onPress={() => setEditUser(null)}
+                  />
+                  <Button
+                    label="Save Changes"
+                    icon="save"
+                    size="sm"
+                    loading={savingUser}
+                    onPress={() => void handleSaveUser()}
+                  />
+                </>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* HEALTH SECTION */}
       {!loading && activeSection === 'health' ? (
@@ -980,18 +1296,228 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  directoryToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  directoryHeader: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  deptHeader: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  deptNameCol: {
+    flex: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: 2,
+  },
+  deptStatusCol: {
+    width: 112,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  deptActionsCol: {
+    width: 160,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  directoryHeaderText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.outline,
+    letterSpacing: 0.7,
+  },
+  directoryRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: 16,
+  },
+  directoryRowStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  directoryPersonColumn: {
+    flex: 1.5,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: 2,
+  },
+  directoryDetailColumn: {
+    flex: 1.3,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: 4,
+    alignItems: 'flex-start',
+  },
+  directoryStatusColumn: {
+    width: 112,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  directoryActionsColumn: {
+    width: 120,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  mobileDetailStack: {
+    gap: 4,
+    alignItems: 'flex-start',
+  },
+  mobileActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  directoryAction: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.sm,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  directoryActionDanger: {
+    backgroundColor: colors.errorContainer,
+    borderColor: colors.errorBorder,
+  },
+  directoryActionPressed: {
+    opacity: 0.7,
+  },
+  userModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(4px)' } as object) : {}),
+  },
+  userModal: {
+    width: '100%',
+    maxWidth: 720,
+    maxHeight: '90%',
+    backgroundColor: colors.surfaceLowest,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.22)' } as object)
+      : { elevation: 8 }),
+  },
+  userModalHeader: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surfaceLowest,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  userModalIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userModalTitle: {
+    ...typography.headlineSm,
+    color: colors.textInk,
+  },
+  userModalClose: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  userModalContent: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  userModalFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surfaceMuted,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   detailGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
   },
-  detailText: {
-    ...typography.bodySm,
-    color: colors.textSecondary,
-    minWidth: 240,
+  detailTile: {
+    minWidth: 210,
     flex: 1,
+    padding: 12,
+    borderRadius: radii.default,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 4,
   },
-  flexOne: { flex: 1, minWidth: 160, gap: 2 },
+  detailTileLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.outline,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  detailTileValue: {
+    ...typography.labelMd,
+    color: colors.textInk,
+  },
+  flexOne: { flex: 1, minWidth: 0, gap: 2 },
   sectionTitle: { ...typography.headlineSm, color: colors.textInk },
   itemTitle: { ...typography.titleMd, color: colors.textInk },
   label: { ...typography.labelSm, color: colors.textSecondary },
@@ -1017,7 +1543,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     gap: spacing.sm + 2,
   },
 });

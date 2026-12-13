@@ -89,7 +89,6 @@ adminRouter.get(
             mrn: true,
             gender: true,
             bloodGroup: true,
-            allergies: true,
             emergencyContact: true,
           },
         },
@@ -284,7 +283,6 @@ const updateUserSchema = z.object({
   deskName: z.string().min(2).optional(),
   gender: z.string().max(40).nullable().optional(),
   bloodGroup: z.string().max(20).nullable().optional(),
-  allergies: z.string().max(2000).nullable().optional(),
   emergencyContact: z.string().max(80).nullable().optional(),
 });
 
@@ -345,7 +343,6 @@ adminRouter.patch(
           data: {
             ...(input.gender !== undefined ? { gender: input.gender?.trim() || null } : {}),
             ...(input.bloodGroup !== undefined ? { bloodGroup: input.bloodGroup?.trim() || null } : {}),
-            ...(input.allergies !== undefined ? { allergies: input.allergies?.trim() || null } : {}),
             ...(input.emergencyContact !== undefined ? { emergencyContact: input.emergencyContact?.trim() || null } : {}),
           },
         });
@@ -360,7 +357,7 @@ adminRouter.patch(
           fullName: true,
           role: true,
           isActive: true,
-          patientProfile: { select: { id: true, mrn: true, gender: true, bloodGroup: true, allergies: true, emergencyContact: true } },
+          patientProfile: { select: { id: true, mrn: true, gender: true, bloodGroup: true, emergencyContact: true } },
           doctorProfile: {
             select: {
               id: true,

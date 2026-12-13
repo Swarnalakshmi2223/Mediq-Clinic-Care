@@ -113,6 +113,7 @@ export async function generateLabExplanation(input: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${env.OPENAI_API_KEY!.trim()}`,
         },
+        signal: AbortSignal.timeout(env.AI_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({
           model,
           response_format: { type: 'json_object' },
@@ -152,6 +153,7 @@ export async function generateLabExplanation(input: {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(env.AI_REQUEST_TIMEOUT_MS),
           body: JSON.stringify({
             contents: [
               {

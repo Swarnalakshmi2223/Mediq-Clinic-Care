@@ -46,7 +46,16 @@
 - [x] **Live Chrome End-to-End Walkthrough & Verification**
   - Executed live interactive Chrome walkthrough across all 4 portals (`Patient`, `Doctor`, `Clinic Staff`, `Admin`) at desktop (`1440x900`) and mobile (`390x844`) viewports, plus live API workflow verification against PostgreSQL 18 and MongoDB 8.
   - Caught and fixed an infinite `useCallback` fetch loop on `app/(app)/patient/book/[doctorId].tsx` (memoized `dateChoices`) and title-cased the role portal label in `app/(app)/profile.tsx`. Re-verified booking (`A-003`), Appointments, Settings, and Logout confirmation flow with zero failed requests or console errors.
+- [x] **Phase 9: Platform Status Column Alignment & Patient View/Edit Modal Redesign**
+  - Fixed header-vs-row `STATUS` and `ACTIONS` column alignment across Admin Directories (`Patients`, `Doctors`, `Clinic Staff`, `Departments`), Clinic Staff Arrivals & Doctor Status cards, Doctor Ordered Labs, and Patient Lab Reports using matched `<View>` column wrappers (`flexBasis: 0`, `minWidth: 0`, fixed status/action column widths, and responsive mobile stacking).
+  - Upgraded `SelectField` into a clean inline dropdown menu (no nested popup Modal), removed allergies from Patient View/Edit workflows (`admin.routes.ts` & `admin/index.tsx`), added the `Gender` dropdown (`Female`, `Male`, `Prefer not to say`), and unified the View/Edit modal chrome with MediQ's header icon ring, bordered tiles, and sticky action footer.
+- [x] **Phase 10: Kafka Events, Redis Runtime, AI Resilience & Security Controls**
+  - Replaced the Kafka stub with a KafkaJS producer connected to the transactional outbox, including event envelopes, topic configuration, reconnect-safe lifecycle handling, and Kafka health reporting.
+  - Added lazy Redis connection management with in-memory fallback, SCAN-based prefix invalidation, and accurate Redis health reporting; enabled Redpanda by default in local Compose with a healthcheck.
+  - Added bounded AI request timeouts, production startup guards for weak JWT secrets/demo seeding, request IDs, proxy-aware configuration, global API rate limiting, and CI npm audit/CodeQL workflows.
+  - Verified backend build/typecheck/lint/tests and frontend typecheck/lint/web export/tests.
 
 ## Pending Manual Actions
-1. Optionally configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and AI provider (`AI_PROVIDER=openai|gemini` + API key) if you want external AI lab summaries and Redis/Kafka enabled.
-2. Start backend (`cd codebase/mediq-clinic-care/backend && npm run dev`) and Expo Web (`cd codebase/mediq-clinic-care/frontend && npx expo start --web`) for interactive UI walkthrough.
+1. Configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), and an AI provider (`AI_PROVIDER=openai|gemini` + API key) when deploying beyond the local fallback mode.
+2. Start local infrastructure with `docker compose up -d postgres mongodb redis redpanda` after Docker Engine is running.
+3. Start backend (`cd codebase/mediq-clinic-care/backend && npm run dev`) and Expo Web (`cd codebase/mediq-clinic-care/frontend && npx expo start --web`) for interactive UI walkthrough.

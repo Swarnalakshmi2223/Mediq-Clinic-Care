@@ -99,6 +99,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
+    overflow: 'hidden',
   },
   inputBoxMultiline: {
     minHeight: 92,
@@ -109,6 +110,9 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     borderWidth: 1.5,
     backgroundColor: colors.surfaceLowest,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 0 0 3px rgba(30, 95, 214, 0.12)' } as object)
+      : {}),
   },
   inputError: {
     borderColor: colors.error,
@@ -120,7 +124,8 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
-    minHeight: TOUCH_TARGET_MIN - 6,
+    minHeight: TOUCH_TARGET_MIN - 2,
+    backgroundColor: 'transparent',
     ...typography.bodyMd,
     color: colors.textPrimary,
   },

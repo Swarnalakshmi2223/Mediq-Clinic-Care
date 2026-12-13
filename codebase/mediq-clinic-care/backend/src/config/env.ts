@@ -27,6 +27,8 @@ const envSchema = z.object({
     .transform((v) => v === 'true')
     .default('false'),
   KAFKA_BROKERS: z.string().default('localhost:9092'),
+  KAFKA_CLIENT_ID: z.string().default('mediq-bff'),
+  KAFKA_TOPIC: z.string().default('mediq.domain.events'),
   JWT_ACCESS_SECRET: z
     .string()
     .min(16)
@@ -37,6 +39,10 @@ const envSchema = z.object({
     .default('mediq-dev-refresh-secret-please-replace-in-prod'),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  TRUST_PROXY: z
+    .string()
+    .transform((v) => v === 'true')
+    .default('false'),
   STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
   LOCAL_STORAGE_DIR: z.string().default('./storage/private'),
   MAX_UPLOAD_SIZE_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
@@ -44,6 +50,7 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   AI_MODEL: z.string().default('gpt-4o-mini'),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().max(120_000).default(15_000),
   ALLOW_DEMO_SEED: z
     .string()
     .transform((v) => v === 'true')
@@ -54,6 +61,19 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
   process.exit(1);
+}
+
+const weakSecretMarkers = ['change-me', 'replace', 'mediq-dev'];
+const isWeakSecret = (value: string) =>
+  value.length < 32 || weakSecretMarkers.some((marker) => value.toLowerCase().includes(marker));
+
+if (parsed.data.NODE_ENV === 'production') {
+  if (isWeakSecret(parsed.data.JWT_ACCESS_SECRET) || isWeakSecret(parsed.data.JWT_REFRESH_SECRET)) {
+    throw new Error('Production startup blocked: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be strong, unique secrets of at least 32 characters.');
+  }
+  if (parsed.data.ALLOW_DEMO_SEED) {
+    throw new Error('Production startup blocked: ALLOW_DEMO_SEED must be false.');
+  }
 }
 
 export const env = {

@@ -34,6 +34,19 @@ export default function Root({ children }: { children: React.ReactNode }) {
               * {
                 box-sizing: border-box;
               }
+              input:-webkit-autofill,
+              input:-webkit-autofill:hover,
+              input:-webkit-autofill:focus,
+              input:-webkit-autofill:active,
+              textarea:-webkit-autofill,
+              textarea:-webkit-autofill:hover,
+              textarea:-webkit-autofill:focus {
+                -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+                box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+                -webkit-text-fill-color: #1F2937 !important;
+                caret-color: #1F2937 !important;
+                transition: background-color 5000s ease-in-out 0s;
+              }
               ::-webkit-scrollbar {
                 width: 8px;
                 height: 8px;

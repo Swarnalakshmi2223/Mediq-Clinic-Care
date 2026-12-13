@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { publishDomainEvent } from '../config/kafka';
 
 export type DomainEventType =
   | 'appointment.booked'
@@ -36,8 +37,9 @@ export async function enqueueOutboxEvent(
 }
 
 /**
- * Publishes pending outbox events to Kafka when configured, or marks them
- * cleanly as PENDING / local-dispatched without blocking core transactions.
+ * Publishes pending outbox events to Kafka when configured. When Kafka is
+ * disabled, the outbox is still marked as locally dispatched so development
+ * remains usable without a broker.
  */
 export async function processOutboxBatch(limit = 20): Promise<number> {
   const pending = await prisma.outboxEvent.findMany({
@@ -52,9 +54,13 @@ export async function processOutboxBatch(limit = 20): Promise<number> {
   for (const evt of pending) {
     try {
       if (env.KAFKA_ENABLED) {
-        // Real Kafka producer hook goes here when KAFKA_ENABLED=true and broker is configured.
-        // Without an active Kafka client, keep as FAILED with clear diagnostic so we never fake Kafka.
-        throw new Error('Kafka broker client not connected in local runtime');
+        await publishDomainEvent({
+          eventId: evt.id,
+          eventType: evt.eventType,
+          aggregateId: evt.aggregateId,
+          payloadJson: evt.payloadJson,
+          createdAt: evt.createdAt,
+        });
       }
       await prisma.outboxEvent.update({
         where: { id: evt.id },

@@ -21,6 +21,7 @@ MediQ is a cross-platform (**Web, Android, iOS**) clinic appointment, live queue
   - [`DEPLOYMENT_AND_SCALING.md`](codebase/mediq-clinic-care/docs/DEPLOYMENT_AND_SCALING.md)
   - [`LEGACY_INTEGRATION.md`](codebase/mediq-clinic-care/docs/LEGACY_INTEGRATION.md)
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Automated CI checks for backend and frontend
+- [`.github/workflows/security.yml`](.github/workflows/security.yml) — Dependency audit and CodeQL security scanning
 
 ---
 
@@ -32,6 +33,8 @@ MediQ is a cross-platform (**Web, Android, iOS**) clinic appointment, live queue
 4. **Digital Prescriptions & Medicine Reminders** — Finalized prescriptions, daily reminder schedules, and patient dose adherence logs (`Taken`, `Missed`, `Skipped`).
 5. **Lab Report Tracking & AI-Assisted Explanations** — Clinic Staff lab workflow, validated private file uploads, authenticated downloads, de-identified OpenAI/Gemini adapter with mandatory informational disclaimer, and safe unavailable fallback when no AI key is configured.
 6. **Follow-Up Appointment Booking** — Doctor follow-up recommendations with duplicate-booking protection and normal slot validation.
+7. **Redis Cache & Kafka Event Streaming** — Redis-backed cache with safe fallback, transactional PostgreSQL outbox, Kafka-compatible Redpanda publishing, dependency health checks, and request correlation IDs.
+8. **Security & Responsible AI Controls** — Helmet headers, API/auth/AI rate limits, strict production secret guards, role-authorized access, private report download authorization, de-identified AI prompts, timeouts, audit logging, dependency scanning, and CodeQL workflow.
 
 ---
 

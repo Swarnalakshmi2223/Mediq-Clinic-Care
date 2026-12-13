@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import crypto from 'crypto';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { openApiSpec } from './config/openapi';
@@ -18,11 +19,20 @@ import { followUpsRouter } from './modules/followups/followups.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { staffRouter } from './modules/staff/staff.routes';
 import { adminRouter } from './modules/admin/admin.routes';
+import { apiRateLimiter } from './middleware/rateLimit.middleware';
 
 export function createApp() {
   const app = express();
 
+  app.disable('x-powered-by');
+  if (env.TRUST_PROXY) app.set('trust proxy', 1);
+
   app.use(helmet());
+  app.use((req, res, next) => {
+    const requestId = req.header('x-request-id')?.trim() || crypto.randomUUID();
+    res.setHeader('x-request-id', requestId);
+    next();
+  });
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -57,7 +67,7 @@ export function createApp() {
     res.json(openApiSpec);
   });
 
-  app.use(env.API_PREFIX, v1);
+  app.use(env.API_PREFIX, apiRateLimiter, v1);
 
   app.use((_req, res) => {
     res.status(404).json({

@@ -3,10 +3,15 @@ import { env } from './env';
 import { logger } from './logger';
 
 let redisClient: Redis | null = null;
+let redisConnectPromise: Promise<Redis | null> | null = null;
 const memoryFallback = new Map<string, { value: string; expiresAt: number }>();
 
 export function getRedisClient(): Redis | null {
   if (!env.REDIS_ENABLED) return null;
+  if (redisClient?.status === 'end') {
+    redisClient = null;
+    redisConnectPromise = null;
+  }
   if (!redisClient) {
     redisClient = new Redis(env.REDIS_URL, {
       lazyConnect: true,
@@ -20,9 +25,28 @@ export function getRedisClient(): Redis | null {
   return redisClient;
 }
 
-export async function cacheGet(key: string): Promise<string | null> {
+async function getReadyRedisClient(): Promise<Redis | null> {
   const client = getRedisClient();
-  if (client && client.status === 'ready') {
+  if (!client) return null;
+  if (client.status === 'ready') return client;
+
+  if (!redisConnectPromise) {
+    redisConnectPromise = client
+      .connect()
+      .then(() => client)
+      .catch((err) => {
+        logger.warn({ err: err instanceof Error ? err.message : err }, 'Redis connection unavailable; using local fallback');
+        redisConnectPromise = null;
+        return null;
+      });
+  }
+
+  return redisConnectPromise;
+}
+
+export async function cacheGet(key: string): Promise<string | null> {
+  const client = await getReadyRedisClient();
+  if (client) {
     try {
       return await client.get(key);
     } catch {
@@ -39,8 +63,8 @@ export async function cacheGet(key: string): Promise<string | null> {
 }
 
 export async function cacheSet(key: string, value: string, ttlSeconds = 30): Promise<void> {
-  const client = getRedisClient();
-  if (client && client.status === 'ready') {
+  const client = await getReadyRedisClient();
+  if (client) {
     try {
       await client.set(key, value, 'EX', ttlSeconds);
       return;
@@ -52,11 +76,15 @@ export async function cacheSet(key: string, value: string, ttlSeconds = 30): Pro
 }
 
 export async function cacheDelPrefix(prefix: string): Promise<void> {
-  const client = getRedisClient();
-  if (client && client.status === 'ready') {
+  const client = await getReadyRedisClient();
+  if (client) {
     try {
-      const keys = await client.keys(`${prefix}*`);
-      if (keys.length > 0) await client.del(...keys);
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', '100');
+        cursor = nextCursor;
+        if (keys.length > 0) await client.del(...keys);
+      } while (cursor !== '0');
     } catch {
       // fall back
     }
@@ -71,8 +99,9 @@ export async function checkRedisHealth(): Promise<{ status: 'up' | 'disabled' | 
   const client = getRedisClient();
   if (!client) return { status: 'disabled' };
   try {
-    if (client.status !== 'ready') await client.connect();
-    await client.ping();
+    const readyClient = await getReadyRedisClient();
+    if (!readyClient) return { status: 'down' };
+    await readyClient.ping();
     return { status: 'up' };
   } catch {
     return { status: 'down' };

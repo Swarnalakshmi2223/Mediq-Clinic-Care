@@ -814,8 +814,8 @@ export default function DoctorDashboardScreen() {
       {/* CONSULT & PRESCRIBE SECTION */}
       {!loading && activeSection === 'clinical' ? (
         <SplitRow
-          leftWeight={5}
-          rightWeight={7}
+          leftWeight={6}
+          rightWeight={6}
           left={
             activeConsult ? (
               <Card variant="highlight" fullHeight style={{ justifyContent: 'space-between' }}>
@@ -1055,8 +1055,8 @@ export default function DoctorDashboardScreen() {
       {/* ORDERED LABS SECTION */}
       {!loading && activeSection === 'labs' ? (
         <SplitRow
-          leftWeight={5}
-          rightWeight={7}
+          leftWeight={6}
+          rightWeight={6}
           left={
             <Card fullHeight>
               <Text style={styles.sectionTitle}>Ordered Lab Tests ({labRequests.length})</Text>
@@ -1069,28 +1069,32 @@ export default function DoctorDashboardScreen() {
               ) : (
                 <View style={{ gap: spacing.sm }}>
                   {labRequests.map((l) => (
-                    <View key={l.id} style={styles.queueRow}>
+                    <View key={l.id} style={styles.labRow}>
                       <View style={styles.flexOne}>
                         <Text numberOfLines={1} style={styles.queueTitle}>
                           {l.testName}
                         </Text>
-                        <Text style={styles.sub}>
+                        <Text numberOfLines={1} style={styles.sub}>
                           {l.patient.user.fullName} • {l.requestCode}
                         </Text>
                       </View>
-                      <StatusBadge
-                        label={l.status.replace('_', ' ')}
-                        tone={l.status === 'READY' ? 'success' : 'info'}
-                        icon={l.status === 'READY' ? 'check-circle' : 'science'}
-                      />
-                      {l.status === 'READY' ? (
-                        <Button
-                          label="Review"
-                          variant="secondary"
-                          size="sm"
-                          onPress={() => void reviewLabReport(l.id)}
+                      <View style={styles.labStatusCol}>
+                        <StatusBadge
+                          label={l.status.replace('_', ' ')}
+                          tone={l.status === 'READY' ? 'success' : 'info'}
+                          icon={l.status === 'READY' ? 'check-circle' : 'science'}
                         />
-                      ) : null}
+                      </View>
+                      <View style={styles.labActionCol}>
+                        {l.status === 'READY' ? (
+                          <Button
+                            label="Review"
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => void reviewLabReport(l.id)}
+                          />
+                        ) : null}
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -1298,6 +1302,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm + 2,
+  },
+  labRow: {
+    padding: 12,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: spacing.sm + 2,
+  },
+  labStatusCol: {
+    width: 96,
+    flexShrink: 0,
+    alignItems: 'flex-start',
+  },
+  labActionCol: {
+    width: 76,
+    flexShrink: 0,
+    alignItems: 'flex-end',
   },
   tokenPill: {
     paddingHorizontal: 10,
