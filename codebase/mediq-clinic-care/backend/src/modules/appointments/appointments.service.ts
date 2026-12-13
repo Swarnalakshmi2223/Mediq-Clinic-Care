@@ -275,21 +275,44 @@ export async function bookAppointment(
         });
       }
 
-      await enqueueOutboxEvent(tx, 'appointment.booked', appointment.id, {
+      await enqueueOutboxEvent(tx, 'APPOINTMENT_CREATED', appointment.id, {
+        appointmentId: appointment.id,
+        doctorId: doctor.id,
+        patientId: patient.id,
+        serviceDate,
+        bookedByRole: actor.role,
+      });
+
+      await enqueueOutboxEvent(tx, 'TOKEN_GENERATED', appointment.id, {
         appointmentId: appointment.id,
         doctorId: doctor.id,
         patientId: patient.id,
         serviceDate,
         tokenCode,
-        bookedByRole: actor.role,
       });
+
+      if (input.followUpRecommendationId) {
+        await enqueueOutboxEvent(tx, 'FOLLOWUP_BOOKED', input.followUpRecommendationId, {
+          followUpRecommendationId: input.followUpRecommendationId,
+          appointmentId: appointment.id,
+          doctorId: doctor.id,
+          patientId: patient.id,
+          serviceDate,
+        });
+      }
 
       return appointment;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
   );
 
-  await cacheDelPrefix(`slots:${doctor.id}:${serviceDate}`);
+  await Promise.all([
+    cacheDelPrefix(`slots:${doctor.id}:${serviceDate}`),
+    cacheDelPrefix(`queue:${doctor.id}:${serviceDate}`),
+  ]);
+
+  const { refreshAndBroadcastQueue } = await import('../queue/queue.service');
+  await refreshAndBroadcastQueue(doctor.id, serviceDate);
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -438,17 +461,30 @@ export async function cancelAppointment(
       include: { queueToken: true },
     });
 
-    await enqueueOutboxEvent(tx, 'appointment.cancelled', appt.id, {
+    await enqueueOutboxEvent(tx, 'APPOINTMENT_CANCELLED', appt.id, {
       appointmentId: appt.id,
       doctorId: appt.doctorId,
       patientId: appt.patientId,
       serviceDate: appt.serviceDate,
     });
 
+    await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.doctorId, {
+      action: 'APPOINTMENT_CANCELLED',
+      appointmentId: appt.id,
+      doctorId: appt.doctorId,
+      serviceDate: appt.serviceDate,
+    });
+
     return res;
   });
 
-  await cacheDelPrefix(`slots:${appt.doctorId}:${appt.serviceDate}`);
+  await Promise.all([
+    cacheDelPrefix(`slots:${appt.doctorId}:${appt.serviceDate}`),
+    cacheDelPrefix(`queue:${appt.doctorId}:${appt.serviceDate}`),
+  ]);
+
+  const { refreshAndBroadcastQueue } = await import('../queue/queue.service');
+  await refreshAndBroadcastQueue(appt.doctorId, appt.serviceDate);
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -543,7 +579,8 @@ export async function rescheduleAppointment(
         include: { queueToken: true },
       });
 
-      await enqueueOutboxEvent(tx, 'appointment.rescheduled', appt.id, {
+      await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.doctorId, {
+        action: 'APPOINTMENT_RESCHEDULED',
         appointmentId: appt.id,
         doctorId: appt.doctorId,
         patientId: appt.patientId,
@@ -556,8 +593,18 @@ export async function rescheduleAppointment(
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
   );
 
-  await cacheDelPrefix(`slots:${appt.doctorId}:${appt.serviceDate}`);
-  await cacheDelPrefix(`slots:${appt.doctorId}:${newServiceDate}`);
+  await Promise.all([
+    cacheDelPrefix(`slots:${appt.doctorId}:${appt.serviceDate}`),
+    cacheDelPrefix(`slots:${appt.doctorId}:${newServiceDate}`),
+    cacheDelPrefix(`queue:${appt.doctorId}:${appt.serviceDate}`),
+    cacheDelPrefix(`queue:${appt.doctorId}:${newServiceDate}`),
+  ]);
+
+  const { refreshAndBroadcastQueue } = await import('../queue/queue.service');
+  await refreshAndBroadcastQueue(appt.doctorId, appt.serviceDate);
+  if (newServiceDate !== appt.serviceDate) {
+    await refreshAndBroadcastQueue(appt.doctorId, newServiceDate);
+  }
 
   await recordAuditEvent({
     actorUserId: actor.id,

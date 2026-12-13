@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/design-system/components
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { API_BASE_URL, apiRequest, ApiError, getStoredToken } from '@/lib/api';
+import { useMediQSocket } from '@/lib/useMediQSocket';
 import { PATIENT_NAV } from './queue';
 
 interface LabRequestItem {
@@ -68,6 +69,10 @@ export default function PatientLabsScreen() {
   useEffect(() => {
     void loadRequests();
   }, [loadRequests]);
+
+  useMediQSocket({
+    onNotification: () => void loadRequests(),
+  });
 
   if (!user) return null;
 

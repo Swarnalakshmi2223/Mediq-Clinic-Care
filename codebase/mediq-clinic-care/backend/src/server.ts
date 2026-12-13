@@ -9,7 +9,8 @@ import { connectMongo, disconnectMongo } from './config/mongo';
 import { prisma } from './config/prisma';
 import { setIO } from './serverAccessor';
 import { startBackgroundSchedulers } from './jobs/reminderWorker';
-import { disconnectKafka } from './config/kafka';
+import { disconnectKafka, startDomainEventConsumer } from './config/kafka';
+import { disconnectRedis } from './config/redis';
 import { startCdcWorker } from './jobs/cdcWorker';
 
 async function bootstrap() {
@@ -96,6 +97,7 @@ async function bootstrap() {
 
   await connectMongo();
   const stopSchedulers = startBackgroundSchedulers();
+  const stopDomainConsumer = await startDomainEventConsumer();
   const stopCdcWorker = await startCdcWorker();
 
   server.listen(env.PORT, () => {
@@ -108,8 +110,10 @@ async function bootstrap() {
     io.close();
     server.close();
     await stopCdcWorker();
+    await stopDomainConsumer();
     await prisma.$disconnect();
     await disconnectMongo();
+    await disconnectRedis();
     await disconnectKafka();
     process.exit(0);
   };

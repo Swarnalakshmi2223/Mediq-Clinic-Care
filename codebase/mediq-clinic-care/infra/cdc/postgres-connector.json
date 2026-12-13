@@ -15,7 +15,7 @@
     "table.include.list": "public.Appointment,public.QueueToken,public.DoctorAvailabilityEvent,public.LabRequest,public.OutboxEvent",
     "snapshot.mode": "initial",
     "tombstones.on.delete": "false",
-    "schema.history.internal.kafka.bootstrap.servers": "redpanda:9092",
+    "schema.history.internal.kafka.bootstrap.servers": "redpanda:29092",
     "schema.history.internal.kafka.topic": "schemahistory.mediq",
     "key.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",

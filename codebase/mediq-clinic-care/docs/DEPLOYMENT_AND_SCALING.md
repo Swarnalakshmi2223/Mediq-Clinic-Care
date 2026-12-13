@@ -10,8 +10,8 @@
 - **Local Development / Docker Compose** (`codebase/mediq-clinic-care/docker-compose.yml`):
   - Backend BFF (`Express` + `Socket.IO`) on Node.js (`:4000`)
   - Frontend (`Expo` + `React Native Web`) serving Web, Android, and iOS from one shared codebase
-  - `PostgreSQL 18` (`:5432`) for authoritative clinical/appointment/queue relational state
-  - `MongoDB 8` (`:27017`) for lab report documents, notification delivery records, medicine adherence logs, and audit payloads
+  - `PostgreSQL 17` (host `:5433`, container `:5432`) for authoritative clinical/appointment/queue relational state
+  - `MongoDB 8` (host `:27018`, container `:27017`) for lab report documents, notification delivery records, medicine adherence logs, and audit payloads
   - `Redis 7` (`:6379`) optional in dev; cache helpers fall back safely when Redis is disabled or unavailable while PostgreSQL remains the source of truth
   - `Redpanda / Kafka` (`:9092`) starts with the normal Compose service set and receives transactional `OutboxEvent` events from PostgreSQL
   - `Debezium Connect` (`:8083`) reads PostgreSQL logical replication and publishes selected table changes to `mediq.cdc.public.*` topics; `cdc-init` registers the connector automatically

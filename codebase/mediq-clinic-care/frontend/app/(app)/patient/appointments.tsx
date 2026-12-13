@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/design-system/components
 import { colors, radii, spacing, typography } from '@/design-system/tokens';
 import { useAuth } from '@/features/auth/AuthContext';
 import { apiRequest, ApiError } from '@/lib/api';
+import { useMediQSocket } from '@/lib/useMediQSocket';
 import { formatClinicTime, getUpcomingClinicDates } from '@/lib/dateUtils';
 import { PATIENT_NAV } from './queue';
 
@@ -86,6 +87,12 @@ export default function PatientAppointmentsScreen() {
   useEffect(() => {
     void loadAppointments();
   }, [loadAppointments]);
+
+  useMediQSocket({
+    onQueueUpdated: () => void loadAppointments(),
+    onAvailabilityChanged: () => void loadAppointments(),
+    onNotification: () => void loadAppointments(),
+  });
 
   const loadSlotsForReschedule = useCallback(async (doctorId: string, dateStr: string) => {
     try {

@@ -208,6 +208,20 @@ export async function getDoctorQueueSnapshot(
   return baseSnapshot;
 }
 
+export async function refreshAndBroadcastQueue(
+  doctorId: string,
+  serviceDate: string
+): Promise<void> {
+  if (!getIO()) return;
+  try {
+    await cacheDelPrefix(`queue:${doctorId}:${serviceDate}`);
+    const snapshot = await getDoctorQueueSnapshot(doctorId, serviceDate);
+    broadcastQueueSnapshot(snapshot);
+  } catch {
+    // Non-fatal if snapshot query fails during background refresh
+  }
+}
+
 function broadcastQueueSnapshot(snapshot: DoctorQueueSnapshot) {
   const io = getIO();
   if (!io) return;
@@ -262,7 +276,8 @@ export async function checkInAppointment(
       include: { queueToken: true },
     });
 
-    await enqueueOutboxEvent(tx, 'appointment.checked_in', appt.id, {
+    await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.id, {
+      action: 'CHECKED_IN',
       appointmentId: appt.id,
       doctorId: appt.doctorId,
       patientId: appt.patientId,
@@ -360,7 +375,8 @@ export async function startConsultation(
       },
     });
 
-    await enqueueOutboxEvent(tx, 'queue.token.called', appt.id, {
+    await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.id, {
+      action: 'TOKEN_CALLED',
       appointmentId: appt.id,
       doctorId: appt.doctorId,
       patientId: appt.patientId,
@@ -444,6 +460,7 @@ export async function completeConsultation(
       where: { id: appt.id },
       data: {
         status: 'COMPLETED',
+        activeSlotKey: null,
         completedAt: now,
         statusHistory: {
           create: {
@@ -501,7 +518,8 @@ export async function completeConsultation(
       },
     });
 
-    await enqueueOutboxEvent(tx, 'queue.updated', appt.doctorId, {
+    await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.doctorId, {
+      action: 'CONSULTATION_COMPLETED',
       doctorId: appt.doctorId,
       serviceDate: appt.serviceDate,
       completedAppointmentId: appt.id,
@@ -560,7 +578,8 @@ export async function markNoShow(
       },
     });
 
-    await enqueueOutboxEvent(tx, 'queue.updated', appt.doctorId, {
+    await enqueueOutboxEvent(tx, 'QUEUE_UPDATED', appt.doctorId, {
+      action: 'NO_SHOW',
       doctorId: appt.doctorId,
       serviceDate: appt.serviceDate,
       noShowAppointmentId: appt.id,

@@ -11,7 +11,7 @@ interface DoctorItem {
 }
 
 interface SlotItem {
-  startIso: string;
+  startTimeIso: string;
   label: string;
   available: boolean;
 }
@@ -76,7 +76,9 @@ export function QueueBookingMfe({ context }: { context: MfeContext }) {
       );
       const openSlots = res.slots.filter((s) => s.available);
       setSlots(openSlots);
-      setSelectedSlot((prev) => (openSlots.some((s) => s.startIso === prev) ? prev : openSlots[0]?.startIso ?? ''));
+      setSelectedSlot((prev) =>
+        openSlots.some((s) => s.startTimeIso === prev) ? prev : openSlots[0]?.startTimeIso ?? ''
+      );
     } catch {
       setSlots([]);
     }
@@ -188,10 +190,10 @@ export function QueueBookingMfe({ context }: { context: MfeContext }) {
             <div className="mfe-chip-wrap">
               {slots.slice(0, 12).map((s) => (
                 <button
-                  key={s.startIso}
+                  key={s.startTimeIso}
                   type="button"
-                  className={selectedSlot === s.startIso ? 'mfe-chip mfe-chip-active' : 'mfe-chip'}
-                  onClick={() => setSelectedSlot(s.startIso)}
+                  className={selectedSlot === s.startTimeIso ? 'mfe-chip mfe-chip-active' : 'mfe-chip'}
+                  onClick={() => setSelectedSlot(s.startTimeIso)}
                 >
                   {s.label}
                 </button>

@@ -2,6 +2,7 @@ import { isMongoConnected } from '../config/mongo';
 import { logger } from '../config/logger';
 import { NotificationRecord } from '../models/mongo';
 import { getIO } from '../serverAccessor';
+import { recordImmediateDomainEvent } from './outbox.service';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -77,6 +78,13 @@ export async function dispatchNotification(input: CreateNotificationInput): Prom
       String(created._id),
       created.createdAt instanceof Date ? created.createdAt : new Date(created.createdAt)
     );
+    if (process.env.NODE_ENV !== 'test') {
+      void recordImmediateDomainEvent('NOTIFICATION_CREATED', String(created._id), {
+        notificationId: String(created._id),
+        role: input.role,
+        category: input.category,
+      });
+    }
     return { persisted: true, socketEmitted };
   } catch (err) {
     logger.warn({ err, userId: input.userId }, 'Failed to persist notification');

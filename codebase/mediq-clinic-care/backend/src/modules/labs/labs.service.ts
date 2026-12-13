@@ -268,7 +268,14 @@ export async function uploadLabReport(
       },
     });
 
-    await enqueueOutboxEvent(tx, 'lab.report.ready', labReq.id, {
+    await enqueueOutboxEvent(tx, 'LAB_REPORT_UPLOADED', labReq.id, {
+      labRequestId: labReq.id,
+      requestCode: labReq.requestCode,
+      patientId: labReq.patientId,
+      doctorId: labReq.doctorId,
+    });
+
+    await enqueueOutboxEvent(tx, 'LAB_REPORT_READY', labReq.id, {
       labRequestId: labReq.id,
       requestCode: labReq.requestCode,
       patientId: labReq.patientId,

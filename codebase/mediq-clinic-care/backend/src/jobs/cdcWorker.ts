@@ -50,12 +50,17 @@ export async function startCdcWorker(): Promise<() => Promise<void>> {
   const kafka = new Kafka({
     clientId: `${env.KAFKA_CLIENT_ID}-cdc-consumer`,
     brokers: env.KAFKA_BROKERS.split(',').map((broker) => broker.trim()).filter(Boolean),
-    connectionTimeout: 3000,
-    requestTimeout: 5000,
-    retry: { initialRetryTime: 100, retries: 2 },
+    connectionTimeout: 10000,
+    requestTimeout: 30000,
+    retry: { initialRetryTime: 300, retries: 8 },
   });
 
-  const nextConsumer = kafka.consumer({ groupId: env.CDC_GROUP_ID });
+  const nextConsumer = kafka.consumer({
+    groupId: env.CDC_GROUP_ID,
+    sessionTimeout: 30000,
+    heartbeatInterval: 3000,
+    rebalanceTimeout: 60000,
+  });
   try {
     await nextConsumer.connect();
     for (const topic of topics) {

@@ -5,20 +5,20 @@ import { logger } from '../config/logger';
 import { publishDomainEvent } from '../config/kafka';
 
 export type DomainEventType =
-  | 'appointment.booked'
-  | 'appointment.cancelled'
-  | 'appointment.checked_in'
+  | 'APPOINTMENT_CREATED'
+  | 'APPOINTMENT_CANCELLED'
+  | 'TOKEN_GENERATED'
+  | 'QUEUE_UPDATED'
+  | 'DOCTOR_AVAILABILITY_CHANGED'
+  | 'APPOINTMENT_DELAYED'
+  | 'PRESCRIPTION_CREATED'
+  | 'LAB_REPORT_UPLOADED'
+  | 'LAB_REPORT_READY'
+  | 'MEDICINE_REMINDER_DUE'
+  | 'FOLLOWUP_BOOKED'
+  | 'NOTIFICATION_CREATED'
   | 'appointment.rescheduled'
-  | 'queue.token.called'
-  | 'queue.updated'
-  | 'doctor.availability.changed'
-  | 'appointment.delay.estimated'
-  | 'prescription.created'
-  | 'lab.request.created'
-  | 'lab.report.uploaded'
-  | 'lab.report.ready'
-  | 'medicine.reminder.due'
-  | 'notification.delivery.failed';
+  | 'lab.request.created';
 
 export async function enqueueOutboxEvent(
   tx: Prisma.TransactionClient,
@@ -37,13 +37,57 @@ export async function enqueueOutboxEvent(
 }
 
 /**
- * Publishes pending outbox events to Kafka when configured. When Kafka is
- * disabled, the outbox is still marked as locally dispatched so development
- * remains usable without a broker.
+ * Best-effort non-transactional outbox helper for background workers and
+ * notification records (never exposes sensitive PHI or fails callers if offline).
  */
-export async function processOutboxBatch(limit = 20): Promise<number> {
+export async function recordImmediateDomainEvent(
+  eventType: DomainEventType,
+  aggregateId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  try {
+    if (!prisma.outboxEvent?.create) return;
+    const evt = await prisma.outboxEvent.create({
+      data: {
+        eventType,
+        aggregateId,
+        payloadJson: JSON.stringify(payload),
+        status: 'PENDING',
+      },
+    });
+    if (env.KAFKA_ENABLED) {
+      await publishDomainEvent({
+        eventId: evt.id,
+        eventType: evt.eventType,
+        aggregateId: evt.aggregateId,
+        payloadJson: evt.payloadJson,
+        createdAt: evt.createdAt,
+      });
+      await prisma.outboxEvent.update({
+        where: { id: evt.id },
+        data: { status: 'PUBLISHED', attempts: 1, publishedAt: new Date() },
+      });
+    }
+  } catch (err) {
+    if (typeof logger.debug === 'function') {
+      logger.debug(
+        { eventType, aggregateId, err: err instanceof Error ? err.message : err },
+        'Deferred immediate domain event to outbox'
+      );
+    }
+  }
+}
+
+/**
+ * Publishes pending or transiently failed outbox events to Kafka with automatic retry.
+ * When Kafka is disabled, marks events locally dispatched so dev workflows remain smooth.
+ */
+export async function processOutboxBatch(limit = 25): Promise<number> {
   const pending = await prisma.outboxEvent.findMany({
-    where: { status: 'PENDING', attempts: { lt: 5 } },
+    where: {
+      status: { in: ['PENDING', 'FAILED'] },
+      attempts: { lt: 5 },
+    },
     orderBy: { createdAt: 'asc' },
     take: limit,
   });
@@ -68,6 +112,7 @@ export async function processOutboxBatch(limit = 20): Promise<number> {
           status: 'PUBLISHED',
           attempts: { increment: 1 },
           publishedAt: new Date(),
+          lastError: null,
         },
       });
       processed += 1;

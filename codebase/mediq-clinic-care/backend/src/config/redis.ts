@@ -4,6 +4,8 @@ import { logger } from './logger';
 
 let redisClient: Redis | null = null;
 let redisConnectPromise: Promise<Redis | null> | null = null;
+let lastConnectFailureAt = 0;
+const RECONNECT_COOLDOWN_MS = 5000;
 const memoryFallback = new Map<string, { value: string; expiresAt: number }>();
 
 export function getRedisClient(): Redis | null {
@@ -15,11 +17,28 @@ export function getRedisClient(): Redis | null {
   if (!redisClient) {
     redisClient = new Redis(env.REDIS_URL, {
       lazyConnect: true,
+      connectTimeout: 2500,
+      commandTimeout: 2000,
       maxRetriesPerRequest: 1,
-      retryStrategy: () => null,
+      enableOfflineQueue: false,
+      retryStrategy: (times) => {
+        if (times > 5) return null;
+        return Math.min(times * 250, 2000);
+      },
+    });
+    redisClient.on('ready', () => {
+      lastConnectFailureAt = 0;
+      logger.info('Connected to Redis');
     });
     redisClient.on('error', (err) => {
       logger.warn({ err: err.message }, 'Redis error; falling back to in-memory cache');
+    });
+    redisClient.on('close', () => {
+      redisConnectPromise = null;
+    });
+    redisClient.on('end', () => {
+      redisClient = null;
+      redisConnectPromise = null;
     });
   }
   return redisClient;
@@ -29,14 +48,26 @@ async function getReadyRedisClient(): Promise<Redis | null> {
   const client = getRedisClient();
   if (!client) return null;
   if (client.status === 'ready') return client;
+  if (Date.now() - lastConnectFailureAt < RECONNECT_COOLDOWN_MS && !redisConnectPromise) {
+    return null;
+  }
 
   if (!redisConnectPromise) {
     redisConnectPromise = client
       .connect()
-      .then(() => client)
+      .then(() => {
+        lastConnectFailureAt = 0;
+        return client;
+      })
       .catch((err) => {
-        logger.warn({ err: err instanceof Error ? err.message : err }, 'Redis connection unavailable; using local fallback');
+        lastConnectFailureAt = Date.now();
+        logger.warn(
+          { err: err instanceof Error ? err.message : err },
+          'Redis connection unavailable; using in-memory fallback'
+        );
         redisConnectPromise = null;
+        client.disconnect(false);
+        redisClient = null;
         return null;
       });
   }
@@ -50,7 +81,7 @@ export async function cacheGet(key: string): Promise<string | null> {
     try {
       return await client.get(key);
     } catch {
-      // fall back
+      // Fall back to bounded in-memory cache when Redis temporarily drops
     }
   }
   const entry = memoryFallback.get(key);
@@ -67,9 +98,8 @@ export async function cacheSet(key: string, value: string, ttlSeconds = 30): Pro
   if (client) {
     try {
       await client.set(key, value, 'EX', ttlSeconds);
-      return;
     } catch {
-      // fall back
+      // Keep local fallback updated as well when Redis drops mid-request
     }
   }
   memoryFallback.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
@@ -86,7 +116,7 @@ export async function cacheDelPrefix(prefix: string): Promise<void> {
         if (keys.length > 0) await client.del(...keys);
       } while (cursor !== '0');
     } catch {
-      // fall back
+      // Fall back cleanly
     }
   }
   for (const key of memoryFallback.keys()) {
@@ -94,16 +124,34 @@ export async function cacheDelPrefix(prefix: string): Promise<void> {
   }
 }
 
-export async function checkRedisHealth(): Promise<{ status: 'up' | 'disabled' | 'down' }> {
-  if (!env.REDIS_ENABLED) return { status: 'disabled' };
-  const client = getRedisClient();
-  if (!client) return { status: 'disabled' };
+export async function checkRedisHealth(): Promise<{
+  status: 'UP' | 'DOWN' | 'NOT_CONFIGURED';
+  latencyMs?: number;
+}> {
+  if (!env.REDIS_ENABLED) return { status: 'NOT_CONFIGURED' };
+  const start = Date.now();
   try {
+    // Allow immediate probe when health check runs instead of masking reconnects
+    lastConnectFailureAt = 0;
     const readyClient = await getReadyRedisClient();
-    if (!readyClient) return { status: 'down' };
-    await readyClient.ping();
-    return { status: 'up' };
+    if (!readyClient) return { status: 'DOWN' };
+    const pong = await readyClient.ping();
+    return pong === 'PONG'
+      ? { status: 'UP', latencyMs: Date.now() - start }
+      : { status: 'DOWN' };
   } catch {
-    return { status: 'down' };
+    return { status: 'DOWN' };
+  }
+}
+
+export async function disconnectRedis(): Promise<void> {
+  if (!redisClient) return;
+  try {
+    await redisClient.quit();
+  } catch {
+    redisClient.disconnect(false);
+  } finally {
+    redisClient = null;
+    redisConnectPromise = null;
   }
 }

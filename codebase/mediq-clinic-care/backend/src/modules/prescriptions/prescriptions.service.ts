@@ -110,7 +110,7 @@ export async function createPrescription(
       }
     }
 
-    await enqueueOutboxEvent(tx, 'prescription.created', rx.id, {
+    await enqueueOutboxEvent(tx, 'PRESCRIPTION_CREATED', rx.id, {
       prescriptionId: rx.id,
       patientId: consultation.patientId,
       doctorId: actor.doctorId,

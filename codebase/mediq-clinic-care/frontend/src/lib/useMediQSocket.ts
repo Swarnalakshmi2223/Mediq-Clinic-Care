@@ -6,6 +6,7 @@ export function useMediQSocket(handlers: {
   onQueueUpdated?: (payload: unknown) => void;
   onAvailabilityChanged?: (payload: unknown) => void;
   onNotification?: (payload: unknown) => void;
+  onDataChanged?: (payload: unknown) => void;
 }, enabled = true) {
   const [connected, setConnected] = useState(false);
   const [reconnectTick, setReconnectTick] = useState(0);
@@ -53,6 +54,8 @@ export function useMediQSocket(handlers: {
         handlersRef.current.onAvailabilityChanged?.(data)
       );
       socket.on('notification:new', (data) => handlersRef.current.onNotification?.(data));
+      socket.on('data:changed', (data) => handlersRef.current.onDataChanged?.(data));
+      socket.on('kafka:event', (data) => handlersRef.current.onDataChanged?.(data));
     })();
 
     return () => {

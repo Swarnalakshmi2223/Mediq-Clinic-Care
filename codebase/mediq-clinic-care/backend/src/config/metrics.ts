@@ -67,12 +67,29 @@ export const cdcConsumerEnabled = new Gauge({
   registers: [metricsRegistry],
 });
 
+export const kafkaDomainEventsPublishedTotal = new Counter({
+  name: 'mediq_kafka_domain_events_published_total',
+  help: 'Total domain events published to Kafka.',
+  labelNames: ['event_type'],
+  registers: [metricsRegistry],
+});
+
+export const kafkaDomainEventsConsumedTotal = new Counter({
+  name: 'mediq_kafka_domain_events_consumed_total',
+  help: 'Total domain events consumed from Kafka.',
+  labelNames: ['event_type'],
+  registers: [metricsRegistry],
+});
+
 export function recordDependencyStatus(
   dependency: string,
-  status: 'up' | 'down' | 'disabled'
+  status: 'UP' | 'DOWN' | 'NOT_CONFIGURED' | 'DEGRADED' | 'up' | 'down' | 'disabled'
 ): void {
-  dependencyEnabled.set({ dependency }, status === 'disabled' ? 0 : 1);
-  dependencyUp.set({ dependency }, status === 'down' ? 0 : 1);
+  const normalized = status.toUpperCase();
+  const isEnabled = normalized !== 'NOT_CONFIGURED' && normalized !== 'DISABLED';
+  const isUp = normalized === 'UP' || normalized === 'DEGRADED';
+  dependencyEnabled.set({ dependency }, isEnabled ? 1 : 0);
+  dependencyUp.set({ dependency }, isEnabled && isUp ? 1 : 0);
 }
 
 export function routeLabel(req: { baseUrl?: string; path: string; route?: { path?: string } }): string {

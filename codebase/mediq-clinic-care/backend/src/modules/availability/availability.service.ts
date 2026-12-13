@@ -283,13 +283,22 @@ export async function updateDoctorAvailability(
       }
     }
 
-    await enqueueOutboxEvent(tx, 'doctor.availability.changed', doctor.id, {
+    await enqueueOutboxEvent(tx, 'DOCTOR_AVAILABILITY_CHANGED', doctor.id, {
       doctorId: doctor.id,
       status: input.status,
       reasonCategory: input.reasonCategory,
       expectedReturnAt: returnDate?.toISOString() ?? null,
       affectedCount: affectedToNotify.length,
     });
+
+    if (input.status !== 'AVAILABLE' && affectedToNotify.length > 0) {
+      await enqueueOutboxEvent(tx, 'APPOINTMENT_DELAYED', doctor.id, {
+        doctorId: doctor.id,
+        affectedAppointmentIds: affectedToNotify.map((item) => item.appointmentId),
+        affectedCount: affectedToNotify.length,
+        status: input.status,
+      });
+    }
   });
 
   await cacheDelPrefix(`slots:${doctor.id}:${today}`);

@@ -197,8 +197,17 @@ describe('MediQ Auth & RBAC API (Phase 1)', () => {
   it('returns healthy status from /api/v1/health', async () => {
     const res = await request(app).get('/api/v1/health');
     expect(res.status).toBe(200);
-    expect(res.body.status).toBe('ok');
-    expect(res.body.dependencies.postgres.status).toBe('up');
+    expect(['UP', 'DEGRADED']).toContain(res.body.status);
+    expect(res.body.dependencies.postgresql.status).toBe('UP');
+    expect(res.body.dependencies.postgres.status).toBe('UP');
+    expect(res.body.dependencies.mongodb.status).toBe('UP');
+    expect(['UP', 'DOWN', 'NOT_CONFIGURED', 'DEGRADED']).toContain(
+      res.body.dependencies.redis.status
+    );
+    expect(['UP', 'DOWN', 'NOT_CONFIGURED', 'DEGRADED']).toContain(
+      res.body.dependencies.kafka.status
+    );
+    expect(['UP', 'NOT_CONFIGURED']).toContain(res.body.dependencies.ai.status);
   });
 
   it('registers a patient, generates an MRN, and prevents duplicate emails', async () => {

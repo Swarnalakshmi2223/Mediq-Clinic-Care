@@ -157,6 +157,7 @@ export default function StaffDashboardScreen() {
   const { connected, retryConnection } = useMediQSocket({
     onQueueUpdated: () => void loadDesk(),
     onAvailabilityChanged: () => void loadDesk(),
+    onNotification: () => void loadDesk(),
   });
 
   if (!user) return null;

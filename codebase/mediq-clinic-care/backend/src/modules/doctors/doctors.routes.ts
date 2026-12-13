@@ -160,7 +160,7 @@ doctorsRouter.get(
         where: {
           doctorId,
           serviceDate: date,
-          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES, 'COMPLETED'] },
         },
         select: { scheduledStart: true, scheduledEnd: true },
       }),

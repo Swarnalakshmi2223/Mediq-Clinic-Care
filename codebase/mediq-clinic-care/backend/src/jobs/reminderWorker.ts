@@ -1,7 +1,7 @@
 import { prisma } from '../config/prisma';
 import { logger } from '../config/logger';
 import { dispatchNotification } from '../services/notification.service';
-import { processOutboxBatch } from '../services/outbox.service';
+import { processOutboxBatch, recordImmediateDomainEvent } from '../services/outbox.service';
 
 export async function runDueMedicineReminders(now = new Date()): Promise<number> {
   const activeSchedules = await prisma.medicineSchedule.findMany({
@@ -56,6 +56,12 @@ export async function runDueMedicineReminders(now = new Date()): Promise<number>
           medicineScheduleId: sched.id,
           scheduledForDate: localDate,
         },
+      });
+      await recordImmediateDomainEvent('MEDICINE_REMINDER_DUE', sched.id, {
+        medicineScheduleId: sched.id,
+        patientId: sched.patientId,
+        scheduledTimeLocal: sched.scheduledTimeLocal,
+        scheduledForDate: localDate,
       });
       dispatched += 1;
     }
@@ -124,9 +130,18 @@ export async function runRefillAlerts(now = new Date()): Promise<number> {
 }
 
 export function startBackgroundSchedulers() {
+  // Flush outbox quickly so Kafka domain events stay near real time
+  const outboxTimer = setInterval(async () => {
+    try {
+      await processOutboxBatch(25);
+    } catch (err) {
+      logger.warn({ err }, 'Outbox background tick error');
+    }
+  }, 5 * 1000);
+  outboxTimer.unref();
+
   const timer = setInterval(async () => {
     try {
-      await processOutboxBatch(20);
       await runDueMedicineReminders();
       await runRefillAlerts();
     } catch (err) {
@@ -135,5 +150,8 @@ export function startBackgroundSchedulers() {
   }, 60 * 1000);
 
   timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(outboxTimer);
+    clearInterval(timer);
+  };
 }

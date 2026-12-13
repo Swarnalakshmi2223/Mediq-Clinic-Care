@@ -27,6 +27,7 @@ import { getHomeRouteForRole, useAuth } from '@/features/auth/AuthContext';
 import { ADMIN_NAV_ITEMS } from '@/features/navigation/roleNav';
 import { useUnreadNotifications } from '@/features/notifications/useUnreadNotifications';
 import { apiRequest, ApiError } from '@/lib/api';
+import { useMediQSocket } from '@/lib/useMediQSocket';
 
 interface AdminOverview {
   kpis: {
@@ -89,12 +90,21 @@ interface DepartmentRow {
 interface HealthStatus {
   status: string;
   dependencies: {
+    postgresql?: { status: string; latencyMs?: number };
     postgres: { status: string; latencyMs?: number };
     mongodb: { status: string; latencyMs?: number };
-    redis: { status: string };
-    kafka: { status: string };
-    ai: { provider: string; configured: boolean };
+    redis: { status: string; latencyMs?: number };
+    kafka: { status: string; topic?: string; consumerReady?: boolean };
+    ai: { status?: string; provider: string; model?: string; configured: boolean; message?: string };
   };
+}
+
+function badgeToneForHealth(status?: string): 'success' | 'warning' | 'error' | 'info' {
+  const upper = (status || '').toUpperCase();
+  if (upper === 'UP' || upper === 'OK') return 'success';
+  if (upper === 'DEGRADED') return 'warning';
+  if (upper === 'NOT_CONFIGURED' || upper === 'DISABLED') return 'info';
+  return 'error';
 }
 
 interface AuditLogEntry {
@@ -236,6 +246,15 @@ export default function AdminDashboardScreen() {
   useEffect(() => {
     if (user?.role === 'ADMIN') void loadAdmin();
   }, [user?.role, loadAdmin]);
+
+  useMediQSocket(
+    {
+      onQueueUpdated: () => void loadAdmin(),
+      onAvailabilityChanged: () => void loadAdmin(),
+      onDataChanged: () => void loadAdmin(),
+    },
+    user?.role === 'ADMIN'
+  );
 
   if (!user) return null;
 
@@ -529,7 +548,7 @@ export default function AdminDashboardScreen() {
           </View>
           <StatusBadge
             label={health.dependencies.postgres.status.toUpperCase()}
-            tone={health.dependencies.postgres.status === 'up' ? 'success' : 'error'}
+            tone={badgeToneForHealth(health.dependencies.postgres.status)}
             icon="storage"
           />
         </View>
@@ -537,7 +556,7 @@ export default function AdminDashboardScreen() {
           <View style={styles.flexOne}>
             <Text style={styles.itemTitle}>MongoDB 8</Text>
             <Text style={styles.sub}>
-              Audit, notifications & lab metadata{' '}
+              Audit, notifications &amp; lab metadata{' '}
               {health.dependencies.mongodb.latencyMs !== undefined
                 ? `(${health.dependencies.mongodb.latencyMs} ms)`
                 : ''}
@@ -545,18 +564,60 @@ export default function AdminDashboardScreen() {
           </View>
           <StatusBadge
             label={health.dependencies.mongodb.status.toUpperCase()}
-            tone={health.dependencies.mongodb.status === 'up' ? 'success' : 'error'}
+            tone={badgeToneForHealth(health.dependencies.mongodb.status)}
             icon="dns"
           />
         </View>
         <View style={styles.listRow}>
           <View style={styles.flexOne}>
-            <Text style={styles.itemTitle}>Redis / Outbox / AI</Text>
+            <Text style={styles.itemTitle}>Redis Cache</Text>
             <Text style={styles.sub}>
-              Redis: {health.dependencies.redis.status} • Stream: {health.dependencies.kafka.status} •
-              AI: {health.dependencies.ai.configured ? health.dependencies.ai.provider : 'unavailable'}
+              Queue &amp; slot cache{' '}
+              {health.dependencies.redis.latencyMs !== undefined
+                ? `(${health.dependencies.redis.latencyMs} ms)`
+                : ''}
             </Text>
           </View>
+          <StatusBadge
+            label={health.dependencies.redis.status.toUpperCase()}
+            tone={badgeToneForHealth(health.dependencies.redis.status)}
+            icon="bolt"
+          />
+        </View>
+        <View style={styles.listRow}>
+          <View style={styles.flexOne}>
+            <Text style={styles.itemTitle}>Kafka Event Stream</Text>
+            <Text style={styles.sub}>
+              {health.dependencies.kafka.topic
+                ? `Topic: ${health.dependencies.kafka.topic}`
+                : 'Domain outbox event bus'}
+            </Text>
+          </View>
+          <StatusBadge
+            label={health.dependencies.kafka.status.toUpperCase()}
+            tone={badgeToneForHealth(health.dependencies.kafka.status)}
+            icon="sync-alt"
+          />
+        </View>
+        <View style={styles.listRow}>
+          <View style={styles.flexOne}>
+            <Text style={styles.itemTitle}>AI Lab Summary Provider</Text>
+            <Text style={styles.sub}>
+              Provider: {health.dependencies.ai.provider}
+              {health.dependencies.ai.model ? ` (${health.dependencies.ai.model})` : ''}
+            </Text>
+          </View>
+          <StatusBadge
+            label={(
+              health.dependencies.ai.status ??
+              (health.dependencies.ai.configured ? 'UP' : 'NOT_CONFIGURED')
+            ).toUpperCase()}
+            tone={badgeToneForHealth(
+              health.dependencies.ai.status ??
+                (health.dependencies.ai.configured ? 'UP' : 'NOT_CONFIGURED')
+            )}
+            icon="auto-awesome"
+          />
         </View>
       </View>
     ) : null;
@@ -571,8 +632,20 @@ export default function AdminDashboardScreen() {
       notificationCount={unreadNotificationCount}
       sidebarFooter={
         <View style={{ gap: 2 }}>
-          <Text style={[styles.footTitle, { color: colors.success }]}>
-            System: {health?.status?.toUpperCase() ?? 'OK'}
+          <Text
+            style={[
+              styles.footTitle,
+              {
+                color:
+                  badgeToneForHealth(health?.status) === 'success'
+                    ? colors.success
+                    : badgeToneForHealth(health?.status) === 'warning'
+                      ? colors.warning
+                      : colors.error,
+              },
+            ]}
+          >
+            System: {health?.status?.toUpperCase() ?? 'UP'}
           </Text>
           <Text style={styles.footSub}>4 Roles • RBAC & Audit Enforced</Text>
         </View>
@@ -585,7 +658,7 @@ export default function AdminDashboardScreen() {
           health ? (
             <StatusBadge
               label={`System ${health.status.toUpperCase()}`}
-              tone={health.status === 'ok' ? 'success' : 'warning'}
+              tone={badgeToneForHealth(health.status)}
               icon="verified-user"
             />
           ) : undefined

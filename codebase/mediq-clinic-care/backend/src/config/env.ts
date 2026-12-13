@@ -15,8 +15,8 @@ const envSchema = z.object({
     .default('http://localhost:8081,http://localhost:19006,http://localhost:3000,http://localhost:4174'),
   DATABASE_URL: z
     .string()
-    .default('postgresql://postgres:postgres@localhost:5432/mediq?schema=public'),
-  MONGODB_URI: z.string().default('mongodb://localhost:27017/mediq'),
+    .default('postgresql://postgres:postgres@localhost:5433/mediq?schema=public'),
+  MONGODB_URI: z.string().default('mongodb://localhost:27018/mediq'),
   REDIS_ENABLED: z
     .string()
     .transform((v) => v === 'true')
@@ -95,9 +95,78 @@ const runtimeData =
     ? { ...parsed.data, REDIS_ENABLED: false, KAFKA_ENABLED: false, CDC_ENABLED: false }
     : parsed.data;
 
+export type AiConfigStatus = {
+  status: 'UP' | 'NOT_CONFIGURED';
+  provider: 'none' | 'openai' | 'gemini';
+  model: string;
+  configured: boolean;
+  message: string;
+};
+
+export function isUsableSecretValue(value?: string): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (trimmed.length < 16) return false;
+  const lower = trimmed.toLowerCase();
+  return !(
+    trimmed === 'sk-...' ||
+    lower.includes('your-') ||
+    lower.includes('placeholder') ||
+    lower.includes('replace')
+  );
+}
+
+export function getAiConfigStatus(config: {
+  AI_PROVIDER: 'none' | 'openai' | 'gemini';
+  OPENAI_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  AI_MODEL: string;
+}): AiConfigStatus {
+  if (config.AI_PROVIDER === 'openai') {
+    const ok = isUsableSecretValue(config.OPENAI_API_KEY);
+    return {
+      status: ok ? 'UP' : 'NOT_CONFIGURED',
+      provider: 'openai',
+      model: config.AI_MODEL || 'gpt-4o-mini',
+      configured: ok,
+      message: ok
+        ? 'OpenAI provider configured.'
+        : 'AI_PROVIDER=openai requires a valid OPENAI_API_KEY in backend/.env.',
+    };
+  }
+  if (config.AI_PROVIDER === 'gemini') {
+    const ok = isUsableSecretValue(config.GEMINI_API_KEY);
+    const model =
+      config.AI_MODEL && config.AI_MODEL.toLowerCase().includes('gemini')
+        ? config.AI_MODEL
+        : 'gemini-2.0-flash';
+    return {
+      status: ok ? 'UP' : 'NOT_CONFIGURED',
+      provider: 'gemini',
+      model,
+      configured: ok,
+      message: ok
+        ? 'Gemini provider configured.'
+        : 'AI_PROVIDER=gemini requires a valid GEMINI_API_KEY in backend/.env.',
+    };
+  }
+  return {
+    status: 'NOT_CONFIGURED',
+    provider: 'none',
+    model: config.AI_MODEL || 'gpt-4o-mini',
+    configured: false,
+    message: 'Set AI_PROVIDER=openai or AI_PROVIDER=gemini with a valid API key to enable AI lab explanations.',
+  };
+}
+
 export const env = {
   ...runtimeData,
   corsOriginsList: runtimeData.CORS_ORIGINS.split(',')
     .map((s) => s.trim())
     .filter(Boolean),
 };
+
+const startupAiStatus = getAiConfigStatus(env);
+if (env.NODE_ENV !== 'test' && env.AI_PROVIDER !== 'none' && !startupAiStatus.configured) {
+  console.warn(`[MediQ Config Warning] ${startupAiStatus.message}`);
+}

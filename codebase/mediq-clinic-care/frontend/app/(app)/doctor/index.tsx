@@ -161,6 +161,7 @@ export default function DoctorDashboardScreen() {
   const { connected, retryConnection } = useMediQSocket({
     onQueueUpdated: () => void loadDoctorWorkspace(),
     onAvailabilityChanged: () => void loadDoctorWorkspace(),
+    onNotification: () => void loadDoctorWorkspace(),
   });
 
   if (!user) return null;

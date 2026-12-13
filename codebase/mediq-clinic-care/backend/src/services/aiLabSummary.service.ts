@@ -1,9 +1,9 @@
-import { env } from '../config/env';
+import { env, getAiConfigStatus } from '../config/env';
 import { logger } from '../config/logger';
 import { ILabMarker } from '../models/mongo';
 
 export const MANDATORY_AI_DISCLAIMER =
-  'This is an informational explanation, not a medical diagnosis or treatment recommendation. Please discuss your results with your doctor.';
+  'This is an AI-generated informational explanation, not a medical diagnosis or treatment recommendation. Please discuss your results with your doctor.';
 
 export interface AiSummaryResult {
   status: 'READY' | 'UNAVAILABLE' | 'FAILED';
@@ -15,28 +15,11 @@ export interface AiSummaryResult {
   model?: string;
   generatedAt?: Date;
   unavailableReason?: string;
-}
-
-export function isUsableApiKey(key?: string): boolean {
-  if (!key) return false;
-  const trimmed = key.trim();
-  if (trimmed.length < 16) return false;
-  const lower = trimmed.toLowerCase();
-  if (
-    trimmed === 'sk-...' ||
-    lower.includes('your-') ||
-    lower.includes('placeholder') ||
-    lower.includes('replace')
-  ) {
-    return false;
-  }
-  return true;
+  errorCode?: string;
 }
 
 export function isAiProviderConfigured(): boolean {
-  if (env.AI_PROVIDER === 'openai') return isUsableApiKey(env.OPENAI_API_KEY);
-  if (env.AI_PROVIDER === 'gemini') return isUsableApiKey(env.GEMINI_API_KEY);
-  return false;
+  return getAiConfigStatus(env).configured;
 }
 
 function parseAiJson(raw: string): {
@@ -64,22 +47,22 @@ export async function generateLabExplanation(input: {
   if (!hasContent) {
     return {
       status: 'UNAVAILABLE',
+      errorCode: 'AI_INPUT_MISSING',
       disclaimer: MANDATORY_AI_DISCLAIMER,
       unavailableReason:
         'No structured lab values or readable report text were available to summarize. Please view or download the original lab report.',
     };
   }
 
-  const provider = env.AI_PROVIDER;
-  const hasOpenAi = provider === 'openai' && isUsableApiKey(env.OPENAI_API_KEY);
-  const hasGemini = provider === 'gemini' && isUsableApiKey(env.GEMINI_API_KEY);
-
-  if (!hasOpenAi && !hasGemini) {
+  const aiConfig = getAiConfigStatus(env);
+  if (!aiConfig.configured) {
     return {
       status: 'UNAVAILABLE',
+      errorCode: 'AI_NOT_CONFIGURED',
+      provider: aiConfig.provider,
+      model: aiConfig.model,
       disclaimer: MANDATORY_AI_DISCLAIMER,
-      unavailableReason:
-        'AI plain-language explanation is not configured on this server yet (set a valid OPENAI_API_KEY or GEMINI_API_KEY in .env). You can still view and download the original lab report.',
+      unavailableReason: `${aiConfig.message} You can still view and download the original lab report.`,
     };
   }
 
@@ -91,6 +74,7 @@ export async function generateLabExplanation(input: {
       value: m.value,
       unit: m.unit,
       referenceRange: m.referenceRange,
+      flag: m.flag,
     })),
     excerpt: input.extractedText ? input.extractedText.slice(0, 3000) : undefined,
   };
@@ -98,15 +82,16 @@ export async function generateLabExplanation(input: {
   const systemPrompt = [
     'You are a careful healthcare communication assistant helping a patient understand their lab report in calm, plain language.',
     'Rules:',
-    '1. Summarize ONLY the values and reference ranges provided. Never invent values.',
-    '2. Do NOT diagnose, prescribe medication, or recommend treatment changes.',
-    '3. If reference ranges are missing, clearly state that reference ranges were not provided so normal/abnormal interpretation requires a doctor.',
-    '4. Respond strictly as JSON with keys: plainLanguageSummary (string), keyObservations (string[]), questionsForDoctor (string[]).',
+    '1. Summarize ONLY the lab values and reference ranges provided, comparing each result against its reference range.',
+    '2. Explicitly note that this summary is AI-generated informational guidance.',
+    '3. Do NOT make medical diagnoses, prescribe medication, or recommend changing medicines or treatment.',
+    '4. If reference ranges are missing, clearly state that normal/abnormal interpretation requires a doctor.',
+    '5. Respond strictly as JSON with keys: plainLanguageSummary (string), keyObservations (string[]), questionsForDoctor (string[]).',
   ].join('\n');
 
   try {
-    if (hasOpenAi) {
-      const model = env.AI_MODEL || 'gpt-4o-mini';
+    if (aiConfig.provider === 'openai') {
+      const model = aiConfig.model;
       const res = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -129,7 +114,7 @@ export async function generateLabExplanation(input: {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const raw = data.choices?.[0]?.message?.content;
-      if (!raw) throw new Error('Empty response from OpenAI');
+      if (!raw) throw new Error('EMPTY_PROVIDER_RESPONSE');
       const parsed = parseAiJson(raw);
       return {
         status: 'READY',
@@ -143,11 +128,8 @@ export async function generateLabExplanation(input: {
       };
     }
 
-    if (hasGemini) {
-      const model =
-        env.AI_MODEL && env.AI_MODEL.toLowerCase().includes('gemini')
-          ? env.AI_MODEL
-          : 'gemini-2.0-flash';
+    if (aiConfig.provider === 'gemini') {
+      const model = aiConfig.model;
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY!.trim())}`,
         {
@@ -173,7 +155,7 @@ export async function generateLabExplanation(input: {
         candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       };
       const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) throw new Error('Empty response from Gemini');
+      if (!raw) throw new Error('EMPTY_PROVIDER_RESPONSE');
       const parsed = parseAiJson(raw);
       return {
         status: 'READY',
@@ -187,16 +169,24 @@ export async function generateLabExplanation(input: {
       };
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : '';
-    logger.warn({ err }, 'AI lab summary generation failed');
-    const reason =
-      message.includes('401') || message.includes('403')
-        ? 'The configured AI API key was rejected by the provider. Update .env or ask Admin to verify it.'
-        : message.includes('429')
-          ? 'AI provider rate limit or quota was reached. Please try again shortly.'
-          : 'AI explanation service is temporarily unreachable. Please view or download your original lab report.';
+    const message = err instanceof Error ? err.message : 'PROVIDER_ERROR';
+    // Never log full error objects that might include URL query strings or headers
+    logger.warn({ provider: aiConfig.provider, code: message }, 'AI lab summary generation failed');
+    const isAuth = message.includes('401') || message.includes('403');
+    const isRate = message.includes('429');
+    const isTimeout = message.toLowerCase().includes('timeout') || message.includes('AbortError');
+    const reason = isAuth
+      ? 'The configured AI API key was rejected by the provider. Verify OPENAI_API_KEY or GEMINI_API_KEY in backend/.env.'
+      : isRate
+        ? 'AI provider rate limit or quota was reached. Please try again shortly.'
+        : isTimeout
+          ? 'The AI explanation request timed out. Please try again shortly.'
+          : 'AI explanation service is temporarily unavailable. Please view or download your original lab report.';
     return {
       status: 'FAILED',
+      errorCode: isAuth ? 'AI_AUTH_FAILED' : isRate ? 'AI_RATE_LIMITED' : isTimeout ? 'AI_TIMEOUT' : 'AI_PROVIDER_ERROR',
+      provider: aiConfig.provider,
+      model: aiConfig.model,
       disclaimer: MANDATORY_AI_DISCLAIMER,
       unavailableReason: reason,
     };
@@ -204,7 +194,8 @@ export async function generateLabExplanation(input: {
 
   return {
     status: 'UNAVAILABLE',
+    errorCode: 'AI_NOT_CONFIGURED',
     disclaimer: MANDATORY_AI_DISCLAIMER,
-    unavailableReason: 'AI service unavailable.',
+    unavailableReason: 'AI explanation is unavailable.',
   };
 }

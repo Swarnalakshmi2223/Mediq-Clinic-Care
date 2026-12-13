@@ -13,7 +13,7 @@ interface HealthResponse {
     mongodb: { status: string };
     redis: { status: string };
     kafka: { status: string };
-    ai: { provider: string; configured: boolean };
+    ai: { status?: string; provider: string; configured: boolean };
   };
 }
 
@@ -175,7 +175,7 @@ export function PortalRemote({ context }: { context: MfeContext }) {
                 </div>
                 <div className="mfe-row-card">
                   <span>AI Lab Summary ({deps.ai.provider})</span>
-                  <span className="mfe-badge">{deps.ai.configured ? 'configured' : 'standby'}</span>
+                  <span className="mfe-badge">{deps.ai.status || (deps.ai.configured ? 'UP' : 'NOT_CONFIGURED')}</span>
                 </div>
               </div>
             )}

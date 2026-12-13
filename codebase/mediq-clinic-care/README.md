@@ -8,31 +8,32 @@ Cross-platform Clinic Queue, Appointment, Digital Prescription, Lab Report, and 
 - `frontend/` — Expo + React Native + Expo Router + React Native Web (Web, Android, iOS)
 - `docs/` — Architecture, API, Implementation Progress, Deployment & Scaling, and Legacy Integration docs
 - `.gitignore` — Ignores `.env`, `node_modules/`, build outputs, and private storage
-- `docker-compose.yml` — Optional local containers for PostgreSQL 18, MongoDB 8, Redis 7, and Redpanda (Kafka)
-- `.env.example` — Environment template (copy to `.env` locally; never commit `.env`)
+- `docker-compose.yml` — Local containers for PostgreSQL 17, MongoDB 8, Redis 7, and Redpanda (Kafka)
+- `.env.example` — Environment template with Docker host ports PostgreSQL 5433 and MongoDB 27018
 
 ## Prerequisites
 
 - Node.js 22+ (tested on Node v24.16.0) & npm 11+
-- PostgreSQL 18 (local service or Docker)
+- PostgreSQL 17 (local service or Docker; Docker uses host port 5433)
 - MongoDB 8 (local service or Docker)
 - Optional: Redis 7, Kafka/Redpanda, OpenAI or Gemini API key
 
 ## Quick Start
 
 ### 1. Configure Environment
-```bash
-cp .env.example .env
-# Edit .env with your local PostgreSQL connection string and JWT secrets
+```powershell
+Copy-Item .env.example .env
+# Docker PostgreSQL is available at localhost:5433; MongoDB at localhost:27018.
+# Edit .env with strong local JWT secrets before exposing the service.
 ```
 
 ### 2. Start Databases (or use your local services)
-```bash
+```powershell
 docker compose up -d postgres mongodb redis
 ```
 
 ### 3. Backend Setup, Migration & Demo Seed
-```bash
+```powershell
 cd backend
 npm install
 npm run prisma:generate
