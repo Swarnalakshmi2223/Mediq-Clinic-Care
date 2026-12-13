@@ -16,6 +16,7 @@ MediQ is a cross-platform (Web, Android, iOS) clinic queue, appointment, prescri
 
 All application source code lives under `codebase/mediq-clinic-care/`:
 - `codebase/mediq-clinic-care/frontend/` — Expo + React Native + Expo Router + React Native Web (TypeScript)
+- `codebase/mediq-clinic-care/web-mfe/` — Independently deployable Vite federated web shell & clinical/role MFE remotes (`Queue & Booking`, `Prescriptions`, `Lab Reports`, `Patient`, `Doctor`, `Clinic Staff`, `Admin`)
 - `codebase/mediq-clinic-care/backend/` — Node.js + Express + TypeScript Backend-for-Frontend (BFF) REST API (`/api/v1`) + Socket.IO server
 
 ```mermaid

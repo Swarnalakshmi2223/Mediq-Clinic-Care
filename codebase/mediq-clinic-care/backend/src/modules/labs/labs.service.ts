@@ -24,6 +24,39 @@ export const ALLOWED_LAB_MIME_TYPES = new Set([
 
 export const ALLOWED_LAB_EXTENSIONS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.txt']);
 
+export function inferMarkerFlag(
+  valueStr: string,
+  referenceRange?: string,
+  explicitFlag?: ILabMarker['flag']
+): ILabMarker['flag'] {
+  if (explicitFlag && explicitFlag !== 'UNKNOWN') return explicitFlag;
+  if (!referenceRange) return explicitFlag ?? 'UNKNOWN';
+
+  const numericValue = Number.parseFloat(valueStr.replace(/,/g, '').trim());
+  if (Number.isNaN(numericValue)) return explicitFlag ?? 'UNKNOWN';
+
+  const rangeMatch = referenceRange.match(/(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)/i);
+  if (rangeMatch) {
+    const low = Number.parseFloat(rangeMatch[1]);
+    const high = Number.parseFloat(rangeMatch[2]);
+    if (numericValue < low) return 'LOW';
+    if (numericValue > high) return 'HIGH';
+    return 'NORMAL';
+  }
+
+  const ltMatch = referenceRange.match(/^(?:<|<=)\s*(-?\d+(?:\.\d+)?)/);
+  if (ltMatch) {
+    return numericValue > Number.parseFloat(ltMatch[1]) ? 'HIGH' : 'NORMAL';
+  }
+
+  const gtMatch = referenceRange.match(/^(?:>|>=)\s*(-?\d+(?:\.\d+)?)/);
+  if (gtMatch) {
+    return numericValue < Number.parseFloat(gtMatch[1]) ? 'LOW' : 'NORMAL';
+  }
+
+  return explicitFlag ?? 'UNKNOWN';
+}
+
 export async function createLabRequest(
   actor: AuthenticatedUser,
   input: {
@@ -199,7 +232,10 @@ export async function uploadLabReport(
     storageProvider: 'local' as const,
     storageKey: safeFileName,
     extractedText,
-    markers: metadata.markers ?? [],
+    markers: (metadata.markers ?? []).map((marker) => ({
+      ...marker,
+      flag: inferMarkerFlag(marker.value, marker.referenceRange, marker.flag),
+    })),
     staffNotes: metadata.staffNotes,
     aiSummary: {
       status: 'UNAVAILABLE' as const,

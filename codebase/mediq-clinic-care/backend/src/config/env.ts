@@ -12,7 +12,7 @@ const envSchema = z.object({
   API_PREFIX: z.string().default('/api/v1'),
   CORS_ORIGINS: z
     .string()
-    .default('http://localhost:8081,http://localhost:19006,http://localhost:3000'),
+    .default('http://localhost:8081,http://localhost:19006,http://localhost:3000,http://localhost:4174'),
   DATABASE_URL: z
     .string()
     .default('postgresql://postgres:postgres@localhost:5432/mediq?schema=public'),

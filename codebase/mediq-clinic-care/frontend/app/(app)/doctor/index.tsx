@@ -68,7 +68,13 @@ interface LabDetail {
   labRequest: LabReq;
   report: {
     originalName: string;
-    markers: Array<{ name: string; value: string; unit?: string; referenceRange?: string }>;
+    markers: Array<{
+      name: string;
+      value: string;
+      unit?: string;
+      referenceRange?: string;
+      flag?: string;
+    }>;
     aiSummary?: { plainLanguageSummary?: string; disclaimer: string; unavailableReason?: string };
   } | null;
 }
@@ -1112,19 +1118,41 @@ export default function DoctorDashboardScreen() {
                   {selectedLabDetail.report.originalName}
                 </Text>
                 <View style={{ gap: spacing.sm }}>
-                  {selectedLabDetail.report.markers.map((m, idx) => (
-                    <View key={idx} style={styles.queueRow}>
-                      <View style={styles.flexOne}>
-                        <Text style={styles.queueTitle}>{m.name}</Text>
-                        {m.referenceRange ? (
-                          <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
+                  {selectedLabDetail.report.markers.map((m, idx) => {
+                    const isHigh = m.flag === 'HIGH';
+                    const isLow = m.flag === 'LOW';
+                    const isNormal = m.flag === 'NORMAL';
+                    return (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.queueRow,
+                          isHigh
+                            ? { backgroundColor: colors.errorContainer, borderColor: colors.errorBorder }
+                            : isLow
+                              ? { backgroundColor: colors.warningContainer, borderColor: colors.warningBorder }
+                              : null,
+                        ]}
+                      >
+                        <View style={styles.flexOne}>
+                          <Text style={styles.queueTitle}>{m.name}</Text>
+                          {m.referenceRange ? (
+                            <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
+                          ) : null}
+                        </View>
+                        <Text style={styles.tokenText}>
+                          {m.value} {m.unit ?? ''}
+                        </Text>
+                        {isHigh || isLow || isNormal ? (
+                          <StatusBadge
+                            label={m.flag!}
+                            tone={isHigh ? 'error' : isLow ? 'warning' : 'success'}
+                            icon={isHigh || isLow ? 'warning' : 'check-circle'}
+                          />
                         ) : null}
                       </View>
-                      <Text style={styles.tokenText}>
-                        {m.value} {m.unit ?? ''}
-                      </Text>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               </Card>
             ) : (

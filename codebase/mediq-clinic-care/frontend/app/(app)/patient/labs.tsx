@@ -206,19 +206,39 @@ export default function PatientLabsScreen() {
                 {selectedDetail.report ? (
                   <>
                     <View style={{ gap: spacing.sm }}>
-                      {selectedDetail.report.markers.map((m, idx) => (
-                        <View key={idx} style={styles.markerRow}>
-                          <View style={styles.flexOne}>
-                            <Text style={styles.markerName}>{m.name}</Text>
-                            {m.referenceRange ? (
-                              <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
-                            ) : null}
+                      {selectedDetail.report.markers.map((m, idx) => {
+                        const isHigh = m.flag === 'HIGH';
+                        const isLow = m.flag === 'LOW';
+                        const isNormal = m.flag === 'NORMAL';
+                        return (
+                          <View
+                            key={idx}
+                            style={[
+                              styles.markerRow,
+                              isHigh ? styles.markerRowHigh : isLow ? styles.markerRowLow : null,
+                            ]}
+                          >
+                            <View style={styles.flexOne}>
+                              <Text style={styles.markerName}>{m.name}</Text>
+                              {m.referenceRange ? (
+                                <Text style={styles.sub}>Reference: {m.referenceRange}</Text>
+                              ) : null}
+                            </View>
+                            <View style={styles.markerRight}>
+                              <Text style={styles.markerVal}>
+                                {m.value} {m.unit ?? ''}
+                              </Text>
+                              {isHigh || isLow || isNormal ? (
+                                <StatusBadge
+                                  label={m.flag!}
+                                  tone={isHigh ? 'error' : isLow ? 'warning' : 'success'}
+                                  icon={isHigh || isLow ? 'warning' : 'check-circle'}
+                                />
+                              ) : null}
+                            </View>
                           </View>
-                          <Text style={styles.markerVal}>
-                            {m.value} {m.unit ?? ''}
-                          </Text>
-                        </View>
-                      ))}
+                        );
+                      })}
                     </View>
 
                     <View style={styles.actions}>
@@ -309,6 +329,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  markerRowHigh: {
+    backgroundColor: colors.errorContainer,
+    borderColor: colors.errorBorder,
+  },
+  markerRowLow: {
+    backgroundColor: colors.warningContainer,
+    borderColor: colors.warningBorder,
+  },
+  markerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
   markerName: { ...typography.labelMd, color: colors.textPrimary },
   markerVal: { ...typography.monoMd, color: colors.primary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

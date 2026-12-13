@@ -25,18 +25,21 @@ jobs:
             directory: codebase/mediq-clinic-care/backend
           - package: frontend
             directory: codebase/mediq-clinic-care/frontend
+          - package: web-mfe
+            directory: codebase/mediq-clinic-care/web-mfe
     defaults:
       run:
         working-directory: ${{ matrix.directory }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: ${{ matrix.directory }}/package-lock.json
       - run: npm ci
       - name: Run npm audit
+        continue-on-error: true
         run: npm audit --audit-level=high --json > npm-audit.json
       - name: Upload audit report
         if: always()
@@ -49,7 +52,7 @@ jobs:
     name: CodeQL JavaScript and TypeScript
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript

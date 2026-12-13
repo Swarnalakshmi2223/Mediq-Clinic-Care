@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { inferMarkerFlag } from '../modules/labs/labs.service';
+import { runRefillAlerts } from '../jobs/reminderWorker';
 
 const state = {
   users: [
@@ -138,6 +140,25 @@ vi.mock('../config/prisma', () => {
         if (rx) (rx.items as Array<unknown>).push(item);
         return item;
       }),
+      findMany: vi.fn(async () => [
+        {
+          id: 'rxi_low_1',
+          medicineName: 'Metformin',
+          dosage: '500 mg',
+          remainingStockDays: 2,
+          prescription: {
+            code: 'RX-2026-1001',
+            patient: {
+              user: {
+                id: 'u_pat_1',
+                isActive: true,
+                notifyMedReminders: true,
+                timezone: 'Asia/Kolkata',
+              },
+            },
+          },
+        },
+      ]),
     },
     medicineSchedule: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -386,5 +407,16 @@ describe('Workflows 4, 5, 6: Prescriptions, Lab Reports & AI, Follow-Ups', () =>
       .set('Authorization', `Bearer ${pat1Token}`)
       .send({ departmentId: 'dept_1', scheduledStart: futureSlot });
     expect(bookDup.status).toBe(409);
+  });
+
+  it('infers out-of-range lab marker flags and triggers low-stock refill alerts', async () => {
+    expect(inferMarkerFlag('195', '70 - 99', 'UNKNOWN')).toBe('HIGH');
+    expect(inferMarkerFlag('9.8', '12.0 - 15.5', 'UNKNOWN')).toBe('LOW');
+    expect(inferMarkerFlag('88', '70 - 99', 'UNKNOWN')).toBe('NORMAL');
+    expect(inferMarkerFlag('220', '< 200', 'UNKNOWN')).toBe('HIGH');
+    expect(inferMarkerFlag('13.5', '12.0 - 15.5', 'HIGH')).toBe('HIGH');
+
+    const sentRefills = await runRefillAlerts(new Date('2026-12-13T08:00:00Z'));
+    expect(sentRefills).toBe(1);
   });
 });

@@ -58,6 +58,11 @@
   - Added a separately buildable Vite web MFE shell plus Patient, Doctor, Clinic Staff, and Admin remote bundles.
   - Added PostgreSQL logical replication, Debezium Connect registration, selected-table CDC topics, and a KafkaJS CDC consumer that emits sanitized admin change metadata.
   - Added Prometheus `/metrics`, dependency/HTTP/CDC metrics, Prometheus alert rules, Alertmanager configuration, and Grafana datasource provisioning to local Compose.
+- [x] **Phase 12: Live Federated Clinical MFEs, Lab Abnormal Flags & Refill Alerts**
+  - Upgraded `codebase/mediq-clinic-care/web-mfe` with live BFF-connected clinical domain MFEs (`Queue & Booking MFE`, `Prescriptions MFE`, `Lab Reports MFE`) alongside the 4 role portal remotes (`Patient`, `Doctor`, `Clinic Staff`, `Admin`) with JWT shell authentication.
+  - Added automatic numeric lab range evaluation (`inferMarkerFlag`: `NORMAL`, `HIGH`, `LOW`) in `labs.service.ts`, Clinic Staff flag selector (`staff/index.tsx`), and visual out-of-range biomarker highlighting in both Patient (`patient/labs.tsx`) and Doctor (`doctor/index.tsx`) views.
+  - Added automated low-stock medication refill alerts (`runRefillAlerts` in `reminderWorker.ts`) and Morning/Afternoon/Night timing + `Refill Soon` badges in `patient/prescriptions.tsx`.
+  - Extended `.github/workflows/security.yml` to include `web-mfe` in automated dependency scanning.
 
 ## Pending Manual Actions
 1. Configure Redis (`REDIS_ENABLED=true`), Kafka (`KAFKA_ENABLED=true`), CDC (`CDC_ENABLED=true`), metrics (`METRICS_ENABLED=true` and a production `METRICS_TOKEN`), and an AI provider (`AI_PROVIDER=openai|gemini` + API key) when deploying beyond local fallback mode.

@@ -5,7 +5,15 @@ import react from '@vitejs/plugin-react';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 
-const remotes = ['patient', 'doctor', 'staff', 'admin'] as const;
+const remotes = [
+  'queue-booking',
+  'prescriptions',
+  'labs',
+  'patient',
+  'doctor',
+  'staff',
+  'admin',
+] as const;
 
 export default defineConfig(({ mode }) => {
   const isRemote = remotes.includes(mode as (typeof remotes)[number]);

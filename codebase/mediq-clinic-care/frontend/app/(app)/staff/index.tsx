@@ -121,6 +121,7 @@ export default function StaffDashboardScreen() {
   const [markerVal, setMarkerVal] = useState('6.8');
   const [markerUnit, setMarkerUnit] = useState('%');
   const [markerRef, setMarkerRef] = useState('< 5.7%');
+  const [markerFlag, setMarkerFlag] = useState<'UNKNOWN' | 'NORMAL' | 'HIGH' | 'LOW'>('UNKNOWN');
   const [reportText, setReportText] = useState('');
   const [webFile, setWebFile] = useState<File | null>(null);
 
@@ -309,7 +310,7 @@ export default function StaffDashboardScreen() {
               value: markerVal.trim(),
               unit: markerUnit.trim(),
               referenceRange: markerRef.trim(),
-              flag: 'UNKNOWN',
+              flag: markerFlag,
             },
           ]
         : [];
@@ -871,6 +872,29 @@ export default function StaffDashboardScreen() {
                       onChangeText={setMarkerRef}
                     />
                   </ResponsiveGrid>
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.label}>Range Flag (Auto derives from numeric range)</Text>
+                    <View style={styles.chipRow}>
+                      {(
+                        [
+                          { id: 'UNKNOWN', label: 'Auto' },
+                          { id: 'NORMAL', label: 'Normal' },
+                          { id: 'HIGH', label: 'High' },
+                          { id: 'LOW', label: 'Low' },
+                        ] as const
+                      ).map((opt) => (
+                        <Pressable
+                          key={opt.id}
+                          style={[styles.chip, markerFlag === opt.id && styles.chipActive]}
+                          onPress={() => setMarkerFlag(opt.id)}
+                        >
+                          <Text style={[styles.chipText, markerFlag === opt.id && { color: colors.onPrimary }]}>
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
                   <TextField
                     label="Report Notes / Extracted Text"
                     value={reportText}

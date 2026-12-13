@@ -64,11 +64,71 @@ export async function runDueMedicineReminders(now = new Date()): Promise<number>
   return dispatched;
 }
 
+export async function runRefillAlerts(now = new Date()): Promise<number> {
+  const lowStockItems = await prisma.prescriptionItem.findMany({
+    where: {
+      endDate: { gte: now },
+      remainingStockDays: { lte: 3 },
+      prescription: { isFinalized: true },
+    },
+    include: {
+      prescription: {
+        include: {
+          patient: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  isActive: true,
+                  notifyMedReminders: true,
+                  timezone: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  let dispatched = 0;
+  for (const item of lowStockItems) {
+    const patientUser = item.prescription.patient.user;
+    if (!patientUser.isActive || !patientUser.notifyMedReminders) continue;
+
+    const tz = patientUser.timezone || 'Asia/Kolkata';
+    const localDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+
+    const daysLeft = item.remainingStockDays ?? 0;
+    await dispatchNotification({
+      userId: patientUser.id,
+      role: 'PATIENT',
+      category: 'MEDICINE',
+      title: `Refill Alert — ${item.medicineName} (${item.dosage})`,
+      body: `About ${daysLeft} day${daysLeft === 1 ? '' : 's'} of stock remaining (Rx ${item.prescription.code}). Contact the clinic or your pharmacy to refill on time.`,
+      dedupeKey: `refill_${item.id}_${localDate}`,
+      metadata: {
+        prescriptionItemId: item.id,
+        remainingStockDays: daysLeft,
+      },
+    });
+    dispatched += 1;
+  }
+
+  return dispatched;
+}
+
 export function startBackgroundSchedulers() {
   const timer = setInterval(async () => {
     try {
       await processOutboxBatch(20);
       await runDueMedicineReminders();
+      await runRefillAlerts();
     } catch (err) {
       logger.warn({ err }, 'Background scheduler tick error');
     }

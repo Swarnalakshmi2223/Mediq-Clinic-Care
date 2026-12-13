@@ -19,7 +19,19 @@ interface ScheduleItem {
   dosage: string;
   scheduledTimeLocal: string;
   instructions?: string | null;
+  prescriptionItem?: {
+    remainingStockDays?: number | null;
+    route?: string;
+    prescription?: { code: string };
+  } | null;
   todayLog?: { status: 'TAKEN' | 'MISSED' | 'SKIPPED'; note?: string; recordedAt: string } | null;
+}
+
+function getDosePeriodLabel(hhmm: string): 'Morning' | 'Afternoon' | 'Night' {
+  const hour = Number.parseInt(hhmm.split(':')[0] || '0', 10);
+  if (Number.isNaN(hour) || hour < 12) return 'Morning';
+  if (hour < 17) return 'Afternoon';
+  return 'Night';
 }
 
 interface PrescriptionRecord {
@@ -152,11 +164,16 @@ export default function PatientPrescriptionsScreen() {
                 />
               ) : (
                 <View style={styles.listGap}>
-                  {schedules.map((s) => (
+                  {schedules.map((s) => {
+                    const stockDays = s.prescriptionItem?.remainingStockDays;
+                    const needsRefill = typeof stockDays === 'number' && stockDays <= 3;
+                    return (
                     <View key={s.id} style={styles.medRow}>
                       <View style={styles.medHeader}>
                         <View style={styles.timePill}>
-                          <Text style={styles.timePillText}>{s.scheduledTimeLocal}</Text>
+                          <Text style={styles.timePillText}>
+                            {getDosePeriodLabel(s.scheduledTimeLocal)} • {s.scheduledTimeLocal}
+                          </Text>
                         </View>
                         <View style={styles.flexOne}>
                           <Text style={styles.medName}>
@@ -166,13 +183,22 @@ export default function PatientPrescriptionsScreen() {
                             <Text style={styles.sub}>{s.instructions}</Text>
                           ) : null}
                         </View>
-                        {s.todayLog ? (
-                          <StatusBadge
-                            label={s.todayLog.status}
-                            tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
-                            icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
-                          />
-                        ) : null}
+                        <View style={styles.badgeStack}>
+                          {needsRefill ? (
+                            <StatusBadge
+                              label={`Refill (${stockDays}d left)`}
+                              tone="warning"
+                              icon="inventory"
+                            />
+                          ) : null}
+                          {s.todayLog ? (
+                            <StatusBadge
+                              label={s.todayLog.status}
+                              tone={s.todayLog.status === 'TAKEN' ? 'success' : 'warning'}
+                              icon={s.todayLog.status === 'TAKEN' ? 'check-circle' : 'info'}
+                            />
+                          ) : null}
+                        </View>
                       </View>
 
                       {!s.todayLog ? (
@@ -198,7 +224,8 @@ export default function PatientPrescriptionsScreen() {
                         </View>
                       ) : null}
                     </View>
-                  ))}
+                    );
+                  })}
                 </View>
               )}
             </Card>
@@ -226,10 +253,20 @@ export default function PatientPrescriptionsScreen() {
                       {rx.instructions ? <Text style={styles.sub}>{rx.instructions}</Text> : null}
                       <View style={styles.rxItems}>
                         {rx.items.map((item) => (
-                          <Text key={item.id} style={styles.itemLine}>
-                            • {item.medicineName} {item.dosage} ({item.route}) —{' '}
-                            {item.frequencyPerDay}x/day for {item.durationDays} days
-                          </Text>
+                          <View key={item.id} style={styles.rowBetween}>
+                            <Text style={[styles.itemLine, styles.flexOne]}>
+                              • {item.medicineName} {item.dosage} ({item.route}) —{' '}
+                              {item.frequencyPerDay}x/day for {item.durationDays} days
+                            </Text>
+                            {typeof item.remainingStockDays === 'number' &&
+                            item.remainingStockDays <= 3 ? (
+                              <StatusBadge
+                                label={`Refill Soon (${item.remainingStockDays}d)`}
+                                tone="warning"
+                                icon="inventory"
+                              />
+                            ) : null}
+                          </View>
                         ))}
                       </View>
                     </View>
@@ -272,6 +309,7 @@ const styles = StyleSheet.create({
   timePillText: { ...typography.monoMd, color: colors.primary, fontSize: 13 },
   flexOne: { flex: 1, minWidth: 0, gap: 2 },
   medName: { ...typography.titleMd, color: colors.textPrimary },
+  badgeStack: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, alignItems: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   rxCard: {
     padding: spacing.md,
